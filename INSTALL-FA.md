@@ -98,6 +98,7 @@ C:\levino-src\deploy\windows\deploy-levino.ps1 -Port 9000
 | خطای دانلود Node/npm | اسکریپت خودش با میرور `npmmirror` تلاش می‌کند؛ برای نصب کامل آفلاین بخش «گام ۳» در `deploy\windows\DEPLOY-README.md` |
 | خطای DATABASE_URL | فایل `C:\levino\current\.env` باید `file:C:/levino/data/levino.db` باشد (اسلش رو به جلو) |
 | صفحه سفید/خطای build | `cd C:\levino\current && npm run build` و دوباره `Start-Service LevinoService` |
+| خطای «Access denied / file locked» هنگام به‌روزرسانی | در نسخه‌های قدیمی‌تر پردازش `node.exe` کامل بسته نمی‌شد. از نسخه v1.1.1 اسکریپت خودش سرویس و پردازش‌ها را می‌بندد و پوشه قفل را به `current.trash-…` منتقل می‌کند. اگر باز هم خطای قفل دیدید: سرور را یک‌بار Restart و دستور را تکرار کنید (دیتابیس حفظ می‌شود) |
 
 ---
 

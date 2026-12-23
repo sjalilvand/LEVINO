@@ -36,6 +36,11 @@
 
 هدف: `http://130.185.73.157:8040`
 
+## نسخه 1.1.1 — اصلاح اسکریپت به‌روزرسانی روی سرور واقعی
+
+- **ریشه خطای «Access to the path … query_engine-windows.dll.node denied» هنگام به‌روزرسانی:** `stop-levino.ps1` دنبال `LevinoService.exe` در پوشه منبع ZIP می‌گشت (نه `C:\levino`) و شاخه جایگزین آن با `Get-Process` دنبال خاصیت `CommandLine` می‌گشت که وجود ندارد — در نتیجه سرویس واقعاً بسته نمی‌شد، `node.exe` در حال اجرا فایل پرایسما را قفل نگه می‌داشت و حذف `current` شکست می‌خورد. `update-levino.ps1` هم کد خروج deploy را بررسی نمی‌کرد و با وجود خطا پیام «به‌روزرسانی کامل شد» چاپ می‌شد.
+- **اصلاحات v1.1.1:** توقف واقعی سرویس با انتظار تا Stopped، بستن پردازش‌های باقی‌مانده node/سرویس از طریق `Get-CimInstance Win32_Process` (CommandLine واقعی)، آزادسازی پورت با `Get-NetTCPConnection`، حذف مقاوم پوشه با ۶ بار تلاش مجدد + انتقال به `current.trash-…` در صورت قفل + حذف خودکار در پایان استقرار موفق + پاک‌سازی trashهای اجراهای قبلی، توقف کامل پیش از حذف در خود `deploy-levino.ps1`، ارتقای خودکار Administrator در `update-levino.ps1`، بررسی `$LASTEXITCODE` و پیام خطای واقعی به‌جای موفقیت کاذب، و پاس‌دادن `-InstallDir` در ارتقای خودکار deploy.
+
 ## کارهای بعدی (اولویت‌دار)
 
 1. **عقد قرارداد پذیرندگی زرین‌پال** → ثبت Merchant ID از `/admin/gateway` → تغییر حالت به LIVE → تست سندباکس (`payment_zarinpal_base_url=sandbox.zarinpal.com`) → تولید.

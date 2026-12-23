@@ -27,13 +27,38 @@ function Write-Step { param($m) Write-Host "`n==> $m" -ForegroundColor Cyan }
 function Write-Ok   { param($m) Write-Host "    [OK] $m" -ForegroundColor Green }
 function Write-Warn2{ param($m) Write-Host "    [!] $m" -ForegroundColor Yellow }
 
+# حذف مقاوم پوشه با تلاش مجدد؛ اگر فایل‌ها قفل بودند پوشه به نام موقت منتقل می‌شود
+function Remove-DirRobust {
+  param([string]$Path, [int]$Attempts = 6)
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  for ($i = 1; $i -le $Attempts; $i++) {
+    try {
+      Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+      return $null
+    } catch {
+      $msg = ($_.Exception.Message -split "`r?`n")[0]
+      Write-Warn2 "حذف نسخه قبلی (تلاش $i از $Attempts) ناموفق بود: $msg"
+      Start-Sleep -Seconds 3
+    }
+  }
+  # پوشه هنوز قفل است — تغییر نام (معمولاً حتی با فایل قفل‌شده کار می‌کند)
+  $leaf = (Split-Path $Path -Leaf) + ".trash-" + (Get-Date -Format "yyyyMMdd-HHmmss")
+  try {
+    Rename-Item -LiteralPath $Path -NewName $leaf -ErrorAction Stop
+    Write-Warn2 "پوشه قبلی قفل بود؛ به «$leaf» تغییر نام یافت (در پایان استقرار حذف می‌شود)"
+    return (Join-Path (Split-Path $Path -Parent) $leaf)
+  } catch {
+    throw "حذف یا جابه‌جایی پوشه «$Path» ممکن نشد. سرور را یک‌بار Restart کنید و اسکریپت را دوباره اجرا کنید."
+  }
+}
+
 # ── ۰) پیش‌نیازها ─────────────────────────────────────────────────────
 Write-Step "بررسی دسترسی Administrator"
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
   Write-Warn2 "ارتقای خودکار به دسترسی Administrator (پنجره UAC را تأیید کنید) ..."
-  $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Port', "$Port", '-NodeVersion', $NodeVersion)
+  $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Port', "$Port", '-InstallDir', "`"$InstallDir`"", '-NodeVersion', $NodeVersion)
   if ($SiteBaseUrl) { $argList += @('-SiteBaseUrl', "`"$SiteBaseUrl`"") }
   if ($SourceDir)   { $argList += @('-SourceDir', "`"$SourceDir`"") }
   Start-Process powershell.exe -Verb RunAs -ArgumentList ($argList -join ' ')
@@ -93,7 +118,18 @@ if ($needNode) {
 Write-Step "آماده‌سازی پوشه نصب: $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir, (Join-Path $InstallDir "data"), (Join-Path $InstallDir "logs") | Out-Null
 
-if (Test-Path (Join-Path $InstallDir "current")) { Remove-Item (Join-Path $InstallDir "current") -Recurse -Force }
+# توقف کامل سرویس/پردازش‌ها پیش از حذف نسخه قبلی — وگرنه فایل‌های پرایسما قفل می‌مانند
+Write-Host "    توقف کامل سرویس و پردازش‌های LEVINO ..."
+& (Join-Path $PSScriptRoot "stop-levino.ps1") -InstallDir $InstallDir -Port $Port
+
+# پاک‌سازی پوشه‌های موقت (trash) حاصل اجراهای قبلی
+Get-ChildItem -LiteralPath $InstallDir -Directory -Filter "current.trash-*" -ErrorAction SilentlyContinue |
+  ForEach-Object {
+    try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop; Write-Ok "پوشه قدیمی «$($_.Name)» حذف شد" }
+    catch { Write-Warn2 "حذف «$($_.Name)» فعلاً ممکن نشد (بعداً دستی حذف کنید)" }
+  }
+
+$oldTrash = Remove-DirRobust (Join-Path $InstallDir "current")
 $target = Join-Path $InstallDir "current"
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
@@ -270,6 +306,15 @@ for ($i = 0; $i -lt 45; $i++) {
   } catch { }
 }
 if ($ok) {
+  # حذف پوشه قدیمی که در ابتدای کار قفل بود (اکنون پردازش‌ها بسته شده‌اند)
+  if ($oldTrash -and (Test-Path -LiteralPath $oldTrash)) {
+    try {
+      Remove-Item -LiteralPath $oldTrash -Recurse -Force -ErrorAction Stop
+      Write-Ok "پوشه قدیمی «$(Split-Path $oldTrash -Leaf)» حذف شد"
+    } catch {
+      Write-Warn2 "حذف پوشه قدیمی «$(Split-Path $oldTrash -Leaf)» بعداً به‌صورت دستی انجام شود"
+    }
+  }
   Write-Host ""
   Write-Host "=====================================================" -ForegroundColor Green
   Write-Host "  LEVINO بالا آمد:" -ForegroundColor Green

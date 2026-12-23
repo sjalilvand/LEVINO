@@ -81,6 +81,7 @@ C:\levino\LevinoService.exe start
 | سرویس بالا نمی‌آید | `C:\levino\logs\LevinoService.err.log` و `.out.log` |
 | خطای DATABASE_URL | فایل `C:\levino\current\.env` باید `file:C:/levino/data/levino.db` باشد (با اسلش رو به جلو) |
 | پرداخت کار نمی‌کند | پنل `/admin/gateway` ← حالت «شبیه‌سازی» فعال است؛ `site_base_url` را روی `http://130.185.73.157:8040` بگذارید تا callback درگاه درست ساخته شود |
+| خطای «Access to the path … denied» هنگام حذف `current` | فایل پرایسما (`query_engine-windows.dll.node`) توسط `node.exe` در حال اجرا قفل شده است. از نسخه v1.1.1 اسکریپت پیش از حذف، سرویس و همه پردازش‌های node را می‌بندد و در صورت قفل، پوشه را به `current.trash-…` تغییر نام می‌دهد و در پایان حذف می‌کند. در اجراهای قدیمی‌تر: `C:\levino\deploy\windows\stop-levino.ps1 -InstallDir C:\levino -Port 8040` را اجرا کنید و اگر باز نشد سرور را Restart کنید |
 
 ---
 
