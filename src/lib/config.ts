@@ -17,6 +17,9 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   // سفارش
   order_expiry_hours: "24", // انقضای سفارش پرداخت‌نشده
   order_grace_min_stock: "1",
+
+  // احراز هویت — تا عقد قرارداد سرویس پیامک، کد در پاسخ نمایش داده می‌شود (شبیه‌سازی)
+  auth_otp_echo: "1",
 };
 
 export async function getSetting(key: string): Promise<string | null> {

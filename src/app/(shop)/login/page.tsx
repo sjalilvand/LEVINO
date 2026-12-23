@@ -76,9 +76,9 @@ function LoginContent() {
             </div>
             {devCode && (
               <div className="rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
-                حالت توسعه — کد آزمایشی: <b dir="ltr">{devCode}</b>
+                شبیه‌سازی پیامک — کد آزمایشی: <b dir="ltr">{devCode}</b>
                 <div className="mt-1 text-[11px] text-amber-600">
-                  در تولید، کد از طریق پیامک ارسال می‌شود و در پاسخ API برنمی‌گردد.
+                  تا عقد قرارداد سرویس پیامک، کد در همین صفحه نمایش داده می‌شود؛ پس از اتصال، کد فقط پیامک می‌شود.
                 </div>
               </div>
             )}

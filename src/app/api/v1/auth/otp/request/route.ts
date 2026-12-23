@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { ok, err, readJson, clientIp } from "@/lib/api";
 import { digitsToLatin } from "@/lib/money";
 import { logAudit } from "@/lib/audit";
+import { getSetting } from "@/lib/config";
 
 export const runtime = "nodejs";
 
@@ -24,14 +25,17 @@ export async function POST(req: Request) {
     data: { phone, code, expiresAt: new Date(Date.now() + 3 * 60_000) },
   });
 
-  const isDev = process.env.NODE_ENV !== "production";
   await logAudit({ action: "OTP_REQUEST", entity: "user", entityId: phone, ip: clientIp(req) });
+
+  // شبیه‌سازی پیامک: تا عقد قرارداد سرویس پیامک، کد در پاسخ برگردانده می‌شود
+  // (Setting «auth_otp_echo» — پس از اتصال سرویس پیامک روی «0» گذاشته شود)
+  const echo = (await getSetting("auth_otp_echo")) !== "0";
+  const isDev = process.env.NODE_ENV !== "production";
 
   return ok({
     sent: true,
     expiresIn: 180,
-    // در توسعه کد برای تسهیل تست نمایش داده می‌شود؛ در تولید از طریق SMS ارسال می‌شود
-    devCode: isDev ? code : undefined,
-    message: isDev ? "کد آزمایشی (حالت توسعه) در پاسخ آمده است" : "کد به شماره شما پیامک شد",
+    devCode: echo || isDev ? code : undefined,
+    message: echo || isDev ? "شبیه‌سازی پیامک — کد نمایش داده می‌شود (تا عقد قرارداد سرویس پیامک)" : "کد به شماره شما پیامک شد",
   });
 }
