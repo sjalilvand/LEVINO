@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductCard, api, faNum, type ProductCardData } from "@/components/ui";
 
@@ -9,7 +9,7 @@ type AttrDef = { key: string; name: string; type: string; unit: string | null; o
 type Brand = { id: string; name: string };
 type Resp = { items: ProductCardData[]; total: number; page: number; pageSize: number };
 
-export default function ProductsPage() {
+function ProductsContent() {
   const sp = useSearchParams();
   const [cats, setCats] = useState<Cat[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -201,5 +201,13 @@ export default function ProductsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={<div className="card p-8 text-center text-slate-400">در حال بارگذاری…</div>}>
+      <ProductsContent />
+    </Suspense>
   );
 }

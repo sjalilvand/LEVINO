@@ -48,17 +48,26 @@
 
 | Method | Endpoint | شرح |
 |---|---|---|
-| POST | `/api/v1/payments/intents` | ایجاد/استفاده مجدد Payment Intent سمت سرور |
-| GET | `/api/v1/payments/intent/{token}` | اطلاعات برای صفحه درگاه آزمایشی |
-| POST | `/api/v1/payments/{provider}/callback` | بازگشت از درگاه؛ Verify سمت سرور، تطبیق مبلغ، idempotency؛ `result: OK/NOK/UNKNOWN` |
+| POST | `/api/v1/payments/intents` | ایجاد/استفاده مجدد Payment Intent سمت سرور؛ خروجی `gatewayUrl` از آداپتور (SIMULATION → درگاه داخلی / LIVE → StartPay زرین‌پال) |
+| GET | `/api/v1/payments/intent/{token}` | اطلاعات برای صفحه درگاه آزمایشی (+ `mode`) |
+| POST | `/api/v1/payments/{provider}/callback` | بازگشت از درگاه؛ Verify سمت سرور از طریق آداپتور، تطبیق مبلغ، idempotency (کد ۱۰۱ = ALREADY_FINAL)؛ `result: OK/NOK/UNKNOWN` |
+| GET | `/api/v1/payments/zarinpal/callback?Authority=&Status=` | مسیر بازگشت مرورگر از درگاه واقعی زرین‌پال؛ ریدایرکت 302 به `/orders?pay=…&payStatus=…&refId=…` |
+
+### آداپتور زرین‌پال (`src/lib/gateways/zarinpal.ts`)
+
+دو حالت از Setting: `payment_zarinpal_mode` = `SIMULATION` (پیش‌فرض) | `LIVE`. کلیدهای دیگر:
+`payment_zarinpal_merchant_id`، `payment_zarinpal_base_url` (تولید: payment.zarinpal.com / سندباکس: sandbox.zarinpal.com)،
+`payment_zarinpal_amount_unit` (IRR/IRT)، `site_base_url` (برای ساخت callback مطلق).
+در LIVE: `POST /pg/v4/payment/request.json` → `pg/StartPay/{authority}` → callback GET → `POST /pg/v4/payment/verify.json` (کد ۱۰۰/۱۰۱) → refund و unVerified.
 
 ## اعتبار و اقساط
 
 | Method | Endpoint | شرح |
 |---|---|---|
 | GET | `/api/v1/credits/providers` | اعتباردهندگان فعال + طرح‌ها |
-| POST | `/api/v1/credits/{provider}/applications` | ثبت/به‌روزرسانی درخواست اعتبار سفارش اقساطی |
+| POST | `/api/v1/credits/{provider}/applications` | ثبت/به‌روزرسانی درخواست اعتبار سفارش اقساطی؛ ارسال به شریک از طریق آداپتور |
 | GET | `/api/v1/credits/applications/{id}` | استعلام وضعیت + جدول اقساط |
+| POST | `/api/v1/credits/webhook/{code}` | وب‌هوک ورودی شریک — امضای HMAC-SHA256 در هدر `x-levino-signature`؛ رویدادها: `application.under_review / action_required / approved / rejected / purchase_confirmed`، `installment.paid` |
 
 ## مدیریت (نیازمند نقش کارکنان)
 
@@ -74,7 +83,12 @@
 | GET | `/api/v1/admin/orders` | فهرست سفارش‌ها با فیلتر |
 | POST | `/api/v1/admin/orders/{id}/status` | گذار وضعیت با اعتبارسنجی نقشه گذار + اثرهای جانبی (رهگیری، کسر/آزادسازی موجودی، رکورد نصب) |
 | GET | `/api/v1/admin/payments` | تراکنش‌ها |
-| POST | `/api/v1/admin/payments/{id}/refund` | برگشت وجه کامل (فقط نقدی؛ اقساطی از مسیر مرجوعی) |
+| POST | `/api/v1/admin/payments/{id}/refund` | برگشت وجه کامل (فقط نقدی؛ اقساطی از مسیر مرجوعی) — در LIVE از refund.json زرین‌پال؛ در شکست، REFUNDED ثبت نمی‌شود |
+| POST | `/api/v1/admin/payments/unverified` | استعلام تراکنش‌های نامشخص (`action: LIST | SYNC`) |
+| GET/PUT | `/api/v1/admin/gateway-settings` | وضعیت/تنظیم درگاه پرداخت و اعتباردهندگان؛ PUT فقط ADMIN |
+| GET | `/api/v1/admin/credit/providers/{id}/health` | Health Check شریک اعتباری |
+| POST | `/api/v1/admin/credit/providers/{id}/simulate-webhook` | شبیه‌سازی رویداد امضاشده شریک (`signatureMode: VALID | INVALID` برای آزمون کنترل امضا) |
+| POST | `/api/v1/admin/credit/reconcile` | تطبیق اقساط/تسویه با شریک + ثبت ReconciliationRun |
 | GET/POST/PATCH/DELETE | `/api/v1/admin/credit/plans` | طرح‌های اقساط |
 | PATCH | `/api/v1/admin/credit/providers/{id}` | فعال/غیرفعال‌سازی شریک |
 | GET | `/api/v1/admin/credit/applications` | درخواست‌های اعتبار |

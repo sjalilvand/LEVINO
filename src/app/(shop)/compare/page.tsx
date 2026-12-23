@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api, formatToman } from "@/components/ui";
@@ -13,7 +13,7 @@ type P = {
 
 const MAX = 4;
 
-export default function ComparePage() {
+function CompareContent() {
   const sp = useSearchParams();
   const ids = (sp.get("ids") ?? "").split(",").filter(Boolean).slice(0, MAX);
   const [products, setProducts] = useState<P[]>([]);
@@ -78,5 +78,13 @@ export default function ComparePage() {
         </table>
       </div>
     </div>
+  );
+}
+
+export default function ComparePage() {
+  return (
+    <Suspense fallback={<div className="card p-8 text-center text-slate-400">در حال بارگذاری…</div>}>
+      <CompareContent />
+    </Suspense>
   );
 }

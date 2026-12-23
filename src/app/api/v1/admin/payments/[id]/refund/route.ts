@@ -4,6 +4,7 @@ import { requireStaff, GUARD_FORBIDDEN } from "@/lib/guard";
 import { ORDER_STATUS } from "@/lib/status";
 import { releaseStock, restoreStock } from "@/lib/stock";
 import { logAudit } from "@/lib/audit";
+import { refundGatewayPayment } from "@/lib/gateways/zarinpal";
 
 export const runtime = "nodejs";
 
@@ -24,6 +25,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return err("CREDIT_REFUND", "برگشت وجه سفارش اعتباری فقط از مسیر مرجوعی با اصلاح بدهی نزد شریک انجام می‌شود", 409);
   }
   if (payment.status !== "VERIFIED") return err("BAD_STATE", "فقط پرداخت تأییدشده قابل برگشت است", 409);
+
+  // برگشت وجه از طریق درگاه (SIMULATION: آنی — LIVE: refund.json زرین‌پال)
+  const refundResult = await refundGatewayPayment({ paymentId: payment.id, authority: payment.authority, amount: payment.amount });
+  if (!refundResult.ok) {
+    await logAudit({ action: "PAYMENT_REFUND_FAILED", entity: "payment", entityId: payment.id, after: { message: refundResult.message } });
+    return err("GATEWAY_REFUND_FAILED", `برگشت وجه در درگاه ناموفق بود: ${refundResult.message}`, 502);
+  }
 
   await db.$transaction(async (tx) => {
     await tx.refund.create({

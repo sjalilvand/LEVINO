@@ -1,9 +1,8 @@
 import { db } from "@/lib/db";
 import { ok, err, readJson, ERR_NOT_FOUND } from "@/lib/api";
 import { requireStaff, GUARD_FORBIDDEN } from "@/lib/guard";
-import { ORDER_STATUS } from "@/lib/status";
-import { releaseStock } from "@/lib/stock";
 import { logAudit } from "@/lib/audit";
+import { confirmPurchaseAtPartner, cancelAtPartner, applyPurchaseConfirmation, applyRejection } from "@/lib/gateways/credit";
 import { randomBytes } from "crypto";
 
 export const runtime = "nodejs";
@@ -11,6 +10,7 @@ export const runtime = "nodejs";
 /**
  * POST /api/v1/admin/credit/applications/{id}/decision — تصمیم اعتباردهنده (بخش ۲۳-۳ سند)
  * پیش‌نویس ← ارسال به شریک ← بررسی ← اقدام مشتری ← تأیید/رد ← تأیید خرید ← لغو/انقضا/اصلاح
+ * تأیید/رد از طریق آداپتور شریک اعمال می‌شود (SIMULATION | LIVE پس از قرارداد).
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -38,64 +38,65 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   if (decision === "reject") {
+    // لغو نزد شریک از طریق آداپتور (در LIVE در صورت شکست، ادامه نمی‌دهیم)
+    try {
+      await cancelAtPartner(app.provider, app, body?.note);
+    } catch (e) {
+      return err("PARTNER_ERROR", (e as Error).message, 502);
+    }
     await db.creditApplication.update({
       where: { id },
       data: { status: "REJECTED", statusNote: body?.note, decidedAt: new Date() },
     });
-    const order = app.order;
-    if (!["DELIVERED", "COMPLETED"].includes(order.status)) {
-      await db.orderStatusHistory.create({ data: { orderId: order.id, from: order.status, to: ORDER_STATUS.CANCELLED, note: "درخواست اعتبار رد شد", userId: user.id } });
-      await db.order.update({ where: { id: order.id }, data: { status: ORDER_STATUS.CANCELLED } });
-      await releaseStock(order.items.map((i) => ({ productId: i.productId, qty: i.qty })), order.id);
-    }
+    await applyRejection(
+      {
+        id: app.id,
+        orderId: app.orderId,
+        orderStatus: app.order.status,
+        items: app.order.items.map((i) => ({ productId: i.productId, qty: i.qty })),
+      },
+      body?.note,
+      user.id
+    );
     await logAudit({ action: "CREDIT_REJECT", entity: "credit_application", entityId: id, after: { note: body?.note } });
-    return ok({ status: "REJECTED", orderStatus: ORDER_STATUS.CANCELLED });
+    return ok({ status: "REJECTED", orderStatus: "CANCELLED" });
   }
 
   // تأیید: تأیید خرید نزد شریک + ایجاد جدول اقساط + وضعیت تسویه مستقل
   if (!["SUBMITTED", "UNDER_REVIEW", "ACTION_REQUIRED"].includes(app.status)) {
     return err("BAD_STATE", "این درخواست در وضعیت قابل تأیید نیست", 409);
   }
-  const externalRef = `${app.provider.code.toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`;
+
+  try {
+    await confirmPurchaseAtPartner(app.provider, app);
+  } catch (e) {
+    return err("PARTNER_ERROR", (e as Error).message, 502);
+  }
+
+  const externalRef = app.externalRef ?? `${app.provider.code.toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`;
   await db.creditApplication.update({
     where: { id },
     data: { status: "PURCHASE_CONFIRMED", decidedAt: new Date(), statusNote: "خرید نزد شریک تأیید شد", externalRef },
   });
 
-  // جدول اقساط: جمع اقساط = مبلغ مشمول اعتبار + کارمزد + هزینه خدمات
-  const payable = app.totalPayable - (app.order.total - app.financedAmount); // منهای پیش‌پرداخت
-  const monthly = app.monthlyInstallment;
-  const lastAmount = payable - monthly * BigInt(app.months - 1);
-  const scheduleRows = Array.from({ length: app.months }, (_, idx) => ({
-    applicationId: app.id,
-    orderId: app.orderId,
-    monthNo: idx + 1,
-    amount: idx === app.months - 1 ? lastAmount : monthly,
-    dueDate: new Date(Date.now() + (idx + 1) * 30 * 86400000),
-    status: "PENDING",
-  }));
-  await db.installmentSchedule.createMany({ data: scheduleRows });
-
-  await db.payment.create({
-    data: {
-      orderId: app.orderId, provider: app.provider.code, method: "INSTALLMENT",
-      amount: app.order.total, status: "SETTLEMENT_PENDING", intentToken: `credit-${randomBytes(16).toString("hex")}`,
+  const { scheduleCount } = await applyPurchaseConfirmation(
+    {
+      id: app.id,
+      orderId: app.orderId,
+      months: app.months,
+      monthlyInstallment: app.monthlyInstallment,
+      totalPayable: app.totalPayable,
+      financedAmount: app.financedAmount,
+      orderTotal: app.order.total,
+      orderStatus: app.order.status,
+      providerCode: app.provider.code,
+      planId: app.planId,
     },
-  });
-  await db.settlement.create({
-    data: {
-      providerRef: app.provider.code, orderId: app.orderId, type: "CREDIT",
-      expectedAmount: payable,
-      dueDate: new Date(Date.now() + (app.plan ? 30 : 30) * 86400000),
-      status: "PENDING", note: "تسویه مبلغ مشمول اعتبار توسط شریک",
-    },
-  });
+    externalRef,
+    user.id
+  );
 
-  await db.orderStatusHistory.create({
-    data: { orderId: app.orderId, from: app.order.status, to: ORDER_STATUS.CONFIRMED, note: `اعتبار تأیید شد (${app.provider.name})`, userId: user.id },
-  });
-  await db.order.update({ where: { id: app.orderId }, data: { status: ORDER_STATUS.CONFIRMED } });
   await logAudit({ action: "CREDIT_APPROVE", entity: "credit_application", entityId: id, after: { externalRef, months: app.months } });
 
-  return ok({ status: "PURCHASE_CONFIRMED", externalRef, scheduleCount: scheduleRows.length, orderStatus: ORDER_STATUS.CONFIRMED });
+  return ok({ status: "PURCHASE_CONFIRMED", externalRef, scheduleCount, orderStatus: "CONFIRMED" });
 }

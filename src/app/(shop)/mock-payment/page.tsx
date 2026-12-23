@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, formatToman } from "@/components/ui";
 
@@ -11,7 +11,7 @@ type Intent = { intentToken: string; provider: string; amount: number; status: s
  * در تولید، کاربر به صفحه امن درگاه هدایت می‌شود و callback پس از Verify سمت سرور ثبت می‌گردد.
  * هیچ اطلاعات کارت در فروشگاه ذخیره یا پردازش نمی‌شود (بخش ۱۵ و ۲۱ سند).
  */
-export default function MockPaymentPage() {
+function MockPaymentContent() {
   const router = useRouter();
   const sp = useSearchParams();
   const intent = sp.get("intent");
@@ -70,5 +70,13 @@ export default function MockPaymentPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function MockPaymentPage() {
+  return (
+    <Suspense fallback={<div className="card p-8 text-center text-slate-400">در حال بارگذاری…</div>}>
+      <MockPaymentContent />
+    </Suspense>
   );
 }

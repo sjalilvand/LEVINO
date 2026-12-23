@@ -11,7 +11,7 @@ type Row = {
   updatedAt: string;
 };
 
-export const PRODUCT_LABELS_MAP = PRODUCT_LABELS;
+const PRODUCT_LABELS_MAP = PRODUCT_LABELS;
 
 export default function AdminProductsPage() {
   const [items, setItems] = useState<Row[]>([]);

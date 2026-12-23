@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ok, ERR_NOT_FOUND } from "@/lib/api";
+import { getGatewayConfig } from "@/lib/gateways/zarinpal";
 
 export const runtime = "nodejs";
 
@@ -11,11 +12,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     include: { order: { select: { code: true, total: true, city: true } } },
   });
   if (!payment) return ERR_NOT_FOUND("پرداخت یافت نشد");
+  const cfg = await getGatewayConfig();
   return ok({
     intentToken: payment.intentToken,
     provider: payment.provider,
     amount: payment.amount,
     status: payment.status,
     orderCode: payment.order?.code,
+    mode: cfg.mode,
   });
 }

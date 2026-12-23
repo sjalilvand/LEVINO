@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, formatToman, faNum, faDateTime, ORDER_STATUS_FA, StatusBadge } from "@/components/ui";
@@ -11,7 +11,7 @@ type OrderRow = {
   creditApplication?: { status: string; provider: { name: string } } | null;
 };
 
-export default function OrdersPage() {
+function OrdersContent() {
   const router = useRouter();
   const sp = useSearchParams();
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
@@ -68,5 +68,13 @@ export default function OrdersPage() {
         ))
       )}
     </div>
+  );
+}
+
+export default function OrdersPage() {
+  return (
+    <Suspense fallback={<div className="card p-8 text-center text-slate-400">در حال بارگذاری…</div>}>
+      <OrdersContent />
+    </Suspense>
   );
 }

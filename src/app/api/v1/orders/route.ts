@@ -8,6 +8,8 @@ import { getSessionUser } from "@/lib/session";
 import { ORDER_STATUS } from "@/lib/status";
 import { logAudit } from "@/lib/audit";
 import { randomBytes } from "crypto";
+import { startGatewayPayment, resolveOrigin } from "@/lib/gateways/zarinpal";
+import { submitToPartner } from "@/lib/gateways/credit";
 
 export const runtime = "nodejs";
 
@@ -153,17 +155,36 @@ export async function POST(req: Request) {
   await db.cart.update({ where: { id: cart.id }, data: { status: "CONVERTED" } });
 
   let paymentUrl: string | null = null;
+  let paymentError: string | null = null;
   if (method === "CASH") {
     const intentToken = newIntentToken();
-    await db.payment.create({
+    const payment = await db.payment.create({
       data: {
         orderId: order.id, provider: "ZARINPAL", method: "CASH", amount: quote.total,
         status: "CREATED", intentToken,
       },
     });
-    paymentUrl = `/mock-payment?intent=${intentToken}`;
+    try {
+      // ایجاد تراکنش در درگاه از طریق آداپتور (SIMULATION → درگاه داخلی | LIVE → StartPay زرین‌پال)
+      const origin = await resolveOrigin(req);
+      const started = await startGatewayPayment({
+        paymentId: payment.id,
+        intentToken,
+        amount: quote.total,
+        orderCode: order.code,
+        origin,
+        description: `پرداخت سفارش ${order.code} — فروشگاه LEVINO`,
+        mobile: user.phone,
+      });
+      paymentUrl = started.redirectUrl;
+    } catch (e) {
+      paymentError = (e as Error).message;
+      await db.orderStatusHistory.create({
+        data: { orderId: order.id, from: ORDER_STATUS.AWAITING_PAYMENT, to: ORDER_STATUS.AWAITING_PAYMENT, note: `خطا در ایجاد تراکنش درگاه: ${paymentError}` },
+      });
+    }
   } else if (plan && installmentQuote) {
-    await db.creditApplication.create({
+    const app = await db.creditApplication.create({
       data: {
         orderId: order.id, providerId: plan.providerId, planId: plan.id, userId: user.id,
         phone: user.phone,
@@ -176,8 +197,24 @@ export async function POST(req: Request) {
         externalRef: `${plan.provider.code.toUpperCase()}-${order.code}`,
       },
     });
+    // ارسال درخواست به اعتباردهنده از طریق آداپتور (SIMULATION | LIVE) — ROADMAP فاز ۴
+    let partnerNote = "درخواست اعتبار به شریک ارسال شد";
+    try {
+      const sent = await submitToPartner(plan.provider, app);
+      partnerNote = sent.message;
+      await db.creditApplication.update({
+        where: { id: app.id },
+        data: { externalRef: sent.externalRef, statusNote: sent.message },
+      });
+    } catch (e) {
+      partnerNote = `خطا در ارسال به شریک: ${(e as Error).message}`;
+      await db.creditApplication.update({
+        where: { id: app.id },
+        data: { statusNote: partnerNote, status: "ACTION_REQUIRED" },
+      });
+    }
     await db.orderStatusHistory.create({
-      data: { orderId: order.id, from: ORDER_STATUS.AWAITING_CREDIT, to: ORDER_STATUS.AWAITING_CREDIT, note: "درخواست اعتبار به شریک ارسال شد", userId: user.id },
+      data: { orderId: order.id, from: ORDER_STATUS.AWAITING_CREDIT, to: ORDER_STATUS.AWAITING_CREDIT, note: partnerNote, userId: user.id },
     });
   }
 
@@ -190,6 +227,7 @@ export async function POST(req: Request) {
     method,
     total: order.total,
     paymentUrl,
+    paymentError,
     creditApplication: method === "INSTALLMENT" ? { status: "SUBMITTED", provider: plan?.provider.name } : null,
   });
 }

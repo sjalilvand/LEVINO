@@ -3,6 +3,7 @@ import { ok, err, readJson, ERR_NOT_FOUND } from "@/lib/api";
 import { getSessionUser, isStaff } from "@/lib/session";
 import { CREDIT_STATUS_LABEL } from "@/lib/status";
 import { calcInstallment } from "@/lib/installment";
+import { submitToPartner } from "@/lib/gateways/credit";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ provide
     return err("BAD_STATE", "وضعیت درخواست اعتبار اجازه ویرایش نمی‌دهد", 409);
   }
 
-  await db.creditApplication.update({
+  const updated = await db.creditApplication.update({
     where: { id: existing.id },
     data: {
       planId, months, downPaymentPercent: dp,
@@ -49,7 +50,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ provide
     },
   });
 
+  // ارسال/به‌روزرسانی نزد شریک از طریق آداپتور (SIMULATION | LIVE پس از قرارداد)
+  let partnerMessage = "درخواست به شریک ارسال شد";
+  try {
+    const sent = await submitToPartner(prov, updated, { code: order.code, total: order.total });
+    partnerMessage = sent.message;
+    await db.creditApplication.update({
+      where: { id: existing.id },
+      data: { externalRef: sent.externalRef ?? updated.externalRef, statusNote: partnerMessage },
+    });
+  } catch (e) {
+    partnerMessage = `خطا در ارسال به شریک: ${(e as Error).message}`;
+    await db.creditApplication.update({
+      where: { id: existing.id },
+      data: { status: "ACTION_REQUIRED", statusNote: partnerMessage },
+    });
+    return err("PARTNER_ERROR", partnerMessage, 502);
+  }
+
   return ok({
-    application: { id: existing.id, status: "SUBMITTED", label: CREDIT_STATUS_LABEL["SUBMITTED"], monthly: q.monthly, totalPayable: q.totalPayable },
+    application: { id: existing.id, status: "SUBMITTED", label: CREDIT_STATUS_LABEL["SUBMITTED"], monthly: q.monthly, totalPayable: q.totalPayable, partnerMessage },
   });
 }

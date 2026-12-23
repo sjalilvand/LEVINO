@@ -10,6 +10,7 @@ const NAV = [
   ["/admin/categories", "دسته‌ها و ویژگی‌ها"],
   ["/admin/orders", "سفارش‌ها"],
   ["/admin/payments", "پرداخت‌ها"],
+  ["/admin/gateway", "درگاه و اتصالات"],
   ["/admin/credit", "اعتبار و اقساط"],
   ["/admin/imports", "ورود گروهی CSV"],
   ["/admin/suppliers", "تأمین‌کنندگان"],
