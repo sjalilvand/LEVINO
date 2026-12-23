@@ -6,7 +6,7 @@
 # گزینه‌ها:
 #   .\deploy-levino.ps1 -Port 8040 -InstallDir "C:\levino" -SourceDir "C:\path\to\levino"
 # خروجی:
-#   - نصب Node.js LTS در صورت نبود (winget یا MSI رسمی)
+#   - نصب Node.js LTS در صورت نبود (winget یا MSI رسمی با میرور جایگزین)
 #   - ساخت/به‌روزرسانی برنامه در InstallDir، نصب وابستگی‌ها، Build
 #   - باز کردن پورت در Windows Firewall
 #   - ثبت سرویس ویندوزی WinSW (شروع خودکار با بوت سرور) با جایگزین Task Scheduler
@@ -16,8 +16,8 @@ param(
   [int]$Port = 8040,
   [string]$InstallDir = "C:\levino",
   [string]$SourceDir = "",           # پیش‌فرض: پوشه پروژه کنار اسکریپت (..\..)
-  [string]$NodeVersion = "22.11.0",  # LTS — فقط برای دانلود مستقیم MSI
-  [string]$SiteBaseUrl = ""          # مثال: http://130.185.73.157:8040
+  [string]$NodeVersion = "22.24.0",  # LTS v22 — برای دانلود مستقیم MSI (با میرور جایگزین)
+  [string]$SiteBaseUrl = "http://130.185.73.157:8040"
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,8 +32,12 @@ Write-Step "بررسی دسترسی Administrator"
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-  Write-Warn2 "این اسکریپت باید با دسترسی Administrator اجرا شود."
-  exit 1
+  Write-Warn2 "ارتقای خودکار به دسترسی Administrator (پنجره UAC را تأیید کنید) ..."
+  $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Port', "$Port", '-NodeVersion', $NodeVersion)
+  if ($SiteBaseUrl) { $argList += @('-SiteBaseUrl', "`"$SiteBaseUrl`"") }
+  if ($SourceDir)   { $argList += @('-SourceDir', "`"$SourceDir`"") }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList ($argList -join ' ')
+  exit 0
 }
 Write-Ok "دسترسی Administrator تأیید شد"
 
@@ -59,9 +63,23 @@ if ($needNode) {
     Write-Host "    نصب Node.js LTS از طریق winget ..."
     & winget install --id OpenJS.NodeJS.LTS --silent --accept-package-agreements --accept-source-agreements
   } else {
-    Write-Host "    winget یافت نشد؛ نصب MSI رسمی Node.js $NodeVersion ..."
+    Write-Host "    winget یافت نشد؛ دانلود MSI رسمی Node.js v$NodeVersion ..."
     $msi = Join-Path $env:TEMP "node-v$NodeVersion-x64.msi"
-    Invoke-WebRequest -Uri "https://nodejs.org/dist/v$NodeVersion/node-v$NodeVersion-x64.msi" -OutFile $msi -UseBasicParsing
+    $msiOk = $false
+    foreach ($url in @(
+      "https://nodejs.org/dist/v$NodeVersion/node-v$NodeVersion-x64.msi",
+      "https://registry.npmmirror.com/-/binary/node/v$NodeVersion/node-v$NodeVersion-x64.msi"
+    )) {
+      try {
+        Write-Host "    دانلود از $url ..."
+        Invoke-WebRequest -Uri $url -OutFile $msi -UseBasicParsing -TimeoutSec 900
+        if ((Get-Item $msi).Length -gt 10MB) { $msiOk = $true; break }
+      } catch { Write-Warn2 "دانلود از این آدرس ناموفق بود" }
+    }
+    if (-not $msiOk) {
+      Write-Warn2 "دانلود Node.js ناموفق بود؛ دستی از https://nodejs.org نصب کنید و دوباره اسکریپت را اجرا کنید."
+      exit 1
+    }
     Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
   }
   # تازه‌سازی PATH در همین نشست
@@ -110,9 +128,13 @@ Write-Ok "DATABASE_URL = file:$dbFile"
 Write-Step "نصب وابستگی‌ها (npm ci)"
 Push-Location $target
 try {
-  if (Test-Path "package-lock.json") { & npm ci --no-audit --no-fund }
-  else { & npm install --no-audit --no-fund }
-  if ($LASTEXITCODE -ne 0) { throw "npm install ناموفق بود" }
+  $npmArgs = if (Test-Path "package-lock.json") { @("ci", "--no-audit", "--no-fund") } else { @("install", "--no-audit", "--no-fund") }
+  & npm @npmArgs
+  if ($LASTEXITCODE -ne 0) {
+    Write-Warn2 "نصب از مخزن رسمی npm ناموفق بود؛ تلاش با میرور npmmirror ..."
+    & npm @npmArgs --registry=https://registry.npmmirror.com
+  }
+  if ($LASTEXITCODE -ne 0) { throw "npm install ناموفق بود — اتصال اینترنت سرور را بررسی کنید" }
   Write-Ok "وابستگی‌ها نصب شد"
 } finally { Pop-Location }
 
@@ -167,8 +189,16 @@ sc.exe delete $serviceName | Out-Null
 Start-Sleep -Seconds 2
 
 if (-not (Test-Path $serviceExe)) {
+  # اولویت با نسخه همراه بسته — نصب بدون نیاز به اینترنت/GitHub
+  $vendorExe = Join-Path $PSScriptRoot "vendor\WinSW-x64.exe"
+  if (Test-Path $vendorExe) {
+    Copy-Item $vendorExe $serviceExe -Force
+    Write-Ok "WinSW از بسته محلی (vendor) کپی شد — بدون نیاز به اینترنت"
+  }
+}
+if (-not (Test-Path $serviceExe)) {
   try {
-    Write-Host "    دانلود WinSW ..."
+    Write-Host "    دانلود WinSW از GitHub ..."
     Invoke-WebRequest -Uri $winswUrl -OutFile $serviceExe -UseBasicParsing
     Write-Ok "WinSW دانلود شد"
   } catch {
@@ -246,6 +276,10 @@ if ($ok) {
   Write-Host "  داخلی سرور : http://localhost:$Port" -ForegroundColor Green
   if ($SiteBaseUrl) { Write-Host "  عمومی      : $SiteBaseUrl" -ForegroundColor Green }
   Write-Host "  پنل مدیریت : http://localhost:$Port/admin" -ForegroundColor Green
+  Write-Host "  پنل درگاه  : http://localhost:$Port/admin/gateway" -ForegroundColor Green
+  Write-Host "  سرویس ویندوز: LevinoService (شروع خودکار با بوت سرور)" -ForegroundColor Green
+  Write-Host "  لاگ‌ها      : $InstallDir\logs" -ForegroundColor Green
+  Write-Host "  مدیریت سرویس: Get-Service LevinoService | Start-Service | Stop-Service" -ForegroundColor Green
   Write-Host "=====================================================" -ForegroundColor Green
 } else {
   Write-Warn2 "پاسخ HTTP دریافت نشد. لاگ‌ها را بررسی کنید: $(Join-Path $InstallDir 'logs')"

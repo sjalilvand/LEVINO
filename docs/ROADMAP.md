@@ -29,7 +29,10 @@
 
 - `deploy-levino.ps1` — نصب یک‌مرحله‌ای: Node.js LTS، کپی پروژه، npm ci، prisma db push + seed (فقط نصب تازه)، next build، فایروال پورت 8040، سرویس ویندوزی WinSW (شروع خودکار با بوت) با جایگزین Task Scheduler، سلامت‌سنجی
 - `start-levino.ps1` / `stop-levino.ps1` / `update-levino.ps1` / `uninstall-levino.ps1`
-- راهنمای کامل فارسی: `deploy/windows/DEPLOY-README.md`
+- `install.bat` (ریشه بسته) — نصب‌کننده یک‌کلیکی ZIP (ارتقای خودکار Administrator + اجرای deploy)
+- WinSW همراه بسته: `deploy/windows/vendor/WinSW-x64.exe` — نصب آفلاین بدون نیاز به GitHub
+- راهنمای کامل فارسی: `deploy/windows/DEPLOY-README.md` و `INSTALL-FA.md` (از صفر تا صد)
+- بسته ZIP نصبی تحویل شد: `LEVINO-v1.0.0-windows-deploy.zip`
 
 هدف: `http://130.185.73.157:8040`
 

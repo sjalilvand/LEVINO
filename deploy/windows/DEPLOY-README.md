@@ -14,9 +14,11 @@
 
 > پورت‌های 80/443 اشغال نیستند؛ سامانه مستقیماً روی **8040** با `next start` اجرا می‌شود. نیازی به IIS نیست.
 
-## گام ۱ — اجرای اسکریپت استقرار
+## گام ۱ — اجرای نصاب
 
-در PowerShell با اجرا به‌عنوان Administrator:
+**ساده‌ترین راه (بسته ZIP):** در ریشه بسته روی `INSTALL.bat` دوکلیک کنید — ارتقای خودکار Administrator و نصب کامل یک‌مرحله‌ای.
+
+یا در PowerShell با اجرا به‌عنوان Administrator:
 
 ```powershell
 cd C:\levino-src\deploy\windows
@@ -26,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy-levino.ps1 -Port 8040 -SiteBas
 اسکریپت به‌ترتیب این کارها را انجام می‌دهد:
 
 1. بررسی دسترسی Administrator
-2. نصب Node.js LTS (با winget؛ در نبود آن، دانلود MSI رسمی از nodejs.org)
+2. Node.js LTS این نسخه: **v22.24.0** — اسکریپت در نبود winget، MSI را از nodejs.org و در صورت خطا از میرور جایگزین می‌گیرد
 3. کپی پروژه در `C:\levino\current`
 4. ساخت `.env` با `DATABASE_URL=file:C:/levino/data/levino.db` و `PORT=8040`
 5. `npm ci` → نصب وابستگی‌ها و تولید Prisma Client
@@ -58,9 +60,9 @@ powershell -ExecutionPolicy Bypass -File .\deploy-levino.ps1 -Port 8040 -SiteBas
 ## گام ۳ — نصب آفلاین (اگر سرور اینترنت ندارد)
 
 1. روی یک ماشین متصل، دانلود کنید:
-   - Node.js LTS x64 MSI از `https://nodejs.org/dist/` (مثلاً `node-v22.11.0-x64.msi`)
-   - `https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe` → تغییر نام به `LevinoService.exe`
-2. MSI را روی سرور نصب کنید و `LevinoService.exe` را در `C:\levino\` قرار دهید.
+   - Node.js LTS x64 MSI از `https://nodejs.org/dist/` (مثلاً `node-v22.24.0-x64.msi`)
+   - (WinSW نیازی به دانلود ندارد — نسخه همراه بسته در `deploy\windows\vendor\WinSW-x64.exe` هست)
+2. MSI را روی سرور نصب کنید و `deploy\windows\vendor\WinSW-x64.exe` را با نام `LevinoService.exe` در `C:\levino\` کپی کنید.
 3. پوشه `node_modules` را روی ماشین متصل با `npm ci` بسازید و همراه پروژه کپی کنید؛ سپس روی سرور:
 
 ```powershell
