@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, formatToman, faNum } from "@/components/ui";
+import { api, formatToman, faNum, Stepper } from "@/components/ui";
 
 type CartData = {
   cartId: string;
@@ -45,20 +45,8 @@ export default function CheckoutPage() {
       .then((d) => {
         setUser(d.user);
         if (!d.user) router.replace("/login?next=/checkout");
-        else {
-          fetch("/api/v1/orders?addresses=1").catch(() => {});
-          api<{ addresses: Address[] }>("/api/v1/auth/me").catch(() => {});
-        }
       })
       .catch(() => {});
-    // نشانی‌های ذخیره‌شده
-    fetch("/api/v1/auth/me").then((r) => r.json()).then(async (d) => {
-      if (d?.data?.user?.id) {
-        // از طریق API سفارش‌ها نشانی نمی‌گیریم؛ مسیر اختصاصی
-        const res = await fetch("/api/v1/auth/me").catch(() => null);
-        void res;
-      }
-    });
   }, [router]);
 
   // بارگذاری نشانی‌ها از طریق API کاربر
@@ -115,24 +103,26 @@ export default function CheckoutPage() {
     }
   }
 
-  if (!cart) return <div className="card p-8 text-center text-slate-400">در حال بارگذاری…</div>;
+  if (!cart) return <div className="card p-10 text-center text-slate-400">در حال بارگذاری…</div>;
   if (cart.items.length === 0) {
     return (
-      <div className="card p-10 text-center">
-        <div className="font-black text-slate-700">سبد خرید خالی است</div>
+      <div className="card p-12 text-center">
+        <div className="text-4xl">🛒</div>
+        <div className="mt-3 font-black text-slate-700">سبد خرید خالی است</div>
         <Link href="/products" className="btn-primary mt-4 inline-flex">رفتن به فروشگاه</Link>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr,360px]">
+    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
       <div className="space-y-5">
-        <h1 className="text-lg font-black text-slate-800">تسویه حساب</h1>
+        <h1 className="text-xl font-black text-slate-900">تسویه حساب</h1>
+        <Stepper steps={["سبد خرید", "اطلاعات ارسال", "روش پرداخت", "ثبت نهایی"]} current={2} />
 
         {/* نشانی */}
-        <div className="card space-y-4 p-5">
-          <h2 className="font-black text-slate-800">نشانی تحویل</h2>
+        <div className="card space-y-4 p-6">
+          <h2 className="font-black text-slate-900">نشانی تحویل</h2>
           {addresses.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {addresses.map((a) => (
@@ -142,7 +132,7 @@ export default function CheckoutPage() {
                     setAddressId(a.id);
                     setForm({ province: a.province, city: a.city, line: a.line, postalCode: "", receiverName: a.receiverName, receiverPhone: a.receiverPhone });
                   }}
-                  className={`rounded-xl border px-3 py-2 text-sm ${addressId === a.id ? "border-emerald-600 bg-emerald-50 font-bold text-emerald-700" : "border-slate-200 hover:bg-slate-50"}`}
+                  className={`rounded-2xl border px-4 py-2 text-sm font-bold transition ${addressId === a.id ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-sm" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
                 >
                   {a.title}
                 </button>
@@ -159,44 +149,60 @@ export default function CheckoutPage() {
         </div>
 
         {/* روش پرداخت */}
-        <div className="card space-y-4 p-5">
-          <h2 className="font-black text-slate-800">روش پرداخت</h2>
-          <div className="grid gap-2 sm:grid-cols-2">
+        <div className="card space-y-4 p-6">
+          <h2 className="font-black text-slate-900">روش پرداخت</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
             <button
               onClick={() => setMethod("CASH")}
-              className={`rounded-xl border p-4 text-right ${method === "CASH" ? "border-emerald-600 bg-emerald-50" : "border-slate-200 hover:bg-slate-50"}`}
+              className={`rounded-3xl border p-5 text-right transition ${method === "CASH" ? "border-indigo-600 bg-indigo-50/70 shadow-md" : "border-slate-200 hover:border-indigo-300"}`}
             >
-              <div className="font-bold text-slate-800">پرداخت نقدی آنلاین</div>
-              <div className="text-xs text-slate-500">پرداخت امن از طریق درگاه (زرین‌پال — دمو)</div>
+              <div className="flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-4.5 w-4.5"><path d="M3 11h18M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" /></svg>
+                </span>
+                <div className="font-black text-slate-900">پرداخت نقدی آنلاین</div>
+              </div>
+              <div className="mt-2 text-xs leading-5 text-slate-500">انتقال به درگاه پرداخت امن (زرین‌پال — حالت دمو)</div>
             </button>
             <button
               onClick={() => setMethod("INSTALLMENT")}
               disabled={plans.length === 0}
-              className={`rounded-xl border p-4 text-right disabled:opacity-40 ${method === "INSTALLMENT" ? "border-violet-600 bg-violet-50" : "border-slate-200 hover:bg-slate-50"}`}
+              className={`rounded-3xl border p-5 text-right transition disabled:opacity-40 ${method === "INSTALLMENT" ? "border-violet-600 bg-violet-50/70 shadow-md" : "border-slate-200 hover:border-violet-300"}`}
             >
-              <div className="font-bold text-slate-800">خرید اقساطی</div>
-              <div className="text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-100 text-violet-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-4.5 w-4.5"><path d="M12 8v4l3 3M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z" /></svg>
+                </span>
+                <div className="font-black text-slate-900">خرید اقساطی</div>
+              </div>
+              <div className="mt-2 text-xs leading-5 text-slate-500">
                 {plans.length > 0 ? "انتخاب طرح و استعلام از شریک اعتباری" : "طرح اقساط فعالی برای این سبد وجود ندارد"}
               </div>
             </button>
           </div>
 
           {method === "INSTALLMENT" && (
-            <div className="space-y-2">
+            <div className="space-y-3">
+              {/* توضیح شفاف مسیر اقساط */}
+              <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-[13px] leading-7 text-violet-800">
+                <b>مسیر خرید اقساطی:</b> پس از انتخاب طرح و ثبت سفارش، درخواست اعتبار شما برای بررسی به شریک اعتباری ارسال می‌شود و
+                وضعیت آن در «سفارش‌های من» به‌صورت زنده به‌روز می‌گردد؛ پس از تأیید، جدول اقساط صادر و کالا ارسال می‌شود.
+                تا پیش از تأیید شریک، خرید قطعی تلقی نمی‌شود. <Link href="/installment" className="font-black underline">راهنمای کامل ۴ گام ←</Link>
+              </div>
               {plans.map((pl) => (
                 <button
                   key={pl.id}
                   onClick={() => { setPlanId(pl.id); setMonths(pl.monthsOptions[0]); }}
-                  className={`w-full rounded-xl border p-3 text-right text-sm ${planId === pl.id ? "border-violet-500 bg-white shadow-sm" : "border-slate-200 hover:bg-slate-50"}`}
+                  className={`w-full rounded-2xl border p-4 text-right text-sm transition ${planId === pl.id ? "border-violet-500 bg-white shadow-lg shadow-violet-500/10" : "border-slate-200 hover:bg-slate-50"}`}
                 >
                   <b>{pl.title}</b>
-                  <span className="text-xs text-slate-400"> — {pl.providerName} — پیش‌پرداخت {pl.downPaymentPercent}٪</span>
-                  <div className="mt-1 flex flex-wrap gap-1">
+                  <span className="text-xs text-slate-400"> — {pl.providerName} — پیش‌پرداخت {faNum(pl.downPaymentPercent)}٪</span>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {pl.monthsOptions.map((m) => (
                       <span
                         key={m}
                         onClick={(e) => { e.stopPropagation(); setPlanId(pl.id); setMonths(m); }}
-                        className={`cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold ${planId === pl.id && months === m ? "bg-violet-600 text-white" : "bg-violet-100 text-violet-700"}`}
+                        className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition ${planId === pl.id && months === m ? "bg-gradient-to-l from-violet-600 to-fuchsia-500 text-white shadow-md" : "bg-violet-100 text-violet-700 hover:bg-violet-200"}`}
                       >
                         {faNum(m)} ماه
                       </span>
@@ -210,15 +216,15 @@ export default function CheckoutPage() {
       </div>
 
       {/* پیش‌فاکتور */}
-      <aside className="card h-fit space-y-4 p-5">
-        <h2 className="font-black text-slate-800">پیش‌فاکتور</h2>
+      <aside className="card h-fit space-y-4 p-6 lg:sticky lg:top-24">
+        <h2 className="font-black text-slate-900">پیش‌فاکتور</h2>
         {quote ? (
           <>
             <div className="space-y-2 text-sm text-slate-600">
               {quote.items.map((i, idx) => (
-                <div key={idx} className="flex justify-between">
+                <div key={idx} className="flex justify-between gap-2">
                   <span className="line-clamp-1">{i.nameFa} × {faNum(i.qty)}</span>
-                  <span>{formatToman(i.lineTotal)}</span>
+                  <span className="shrink-0">{formatToman(i.lineTotal)}</span>
                 </div>
               ))}
             </div>
@@ -226,20 +232,21 @@ export default function CheckoutPage() {
             <div className="space-y-2 text-sm">
               <div className="flex justify-between text-slate-600"><span>جمع کالاها</span><span>{formatToman(quote.subtotal)}</span></div>
               {quote.discount > 0 && (
-                <div className="flex justify-between text-emerald-700"><span>تخفیف ({quote.couponCode})</span><span>−{formatToman(quote.discount)}</span></div>
+                <div className="flex justify-between font-bold text-emerald-600"><span>تخفیف ({quote.couponCode})</span><span>−{formatToman(quote.discount)}</span></div>
               )}
-              {quote.couponError && <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{quote.couponError}</div>}
+              {quote.couponError && <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{quote.couponError}</div>}
               <div className="flex justify-between text-slate-600">
                 <span>ارسال ({quote.shippingMethod === "CARGO" ? "باربری کالای حجیم" : quote.shippingMethod === "PICKUP" ? "تحویل حضوری" : "پیک عادی"})</span>
                 <span>{quote.shipping === 0 ? "رایگان" : formatToman(quote.shipping)}</span>
               </div>
               <hr />
-              <div className="flex justify-between text-base font-black text-slate-900">
+              <div className="flex justify-between text-lg font-black text-slate-900">
                 <span>مبلغ نهایی</span>
                 <span>{formatToman(quote.total)}</span>
               </div>
               {quote.installment && (
-                <div className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800">
+                <div className="fade-up rounded-2xl bg-violet-50 p-4 text-sm text-violet-800">
+                  <div className="mb-2 text-xs font-black text-violet-900">برآورد اقساط شما</div>
                   <div>پیش‌پرداخت: <b>{formatToman(quote.installment.downPayment)}</b></div>
                   <div>هر قسط: <b>{formatToman(quote.installment.monthly)}</b> ({faNum(quote.installment.months)} قسط)</div>
                   <div>جمع پرداخت اقساطی: <b>{formatToman(quote.installment.totalPayable)}</b></div>
@@ -252,7 +259,7 @@ export default function CheckoutPage() {
                 <input className="input" dir="ltr" placeholder="WELCOME10" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
               </div>
             </div>
-            {error && <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</div>}
+            {error && <div className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">{error}</div>}
             <button onClick={placeOrder} disabled={busy || (method === "INSTALLMENT" && !planId)} className="btn-primary w-full">
               {method === "CASH" ? "ثبت سفارش و پرداخت" : "ثبت سفارش و درخواست اعتبار"}
             </button>
@@ -261,7 +268,7 @@ export default function CheckoutPage() {
             </p>
           </>
         ) : (
-          <div className="h-40 animate-pulse rounded-xl bg-slate-100" />
+          <div className="skeleton h-40" />
         )}
       </aside>
     </div>

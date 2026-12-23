@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { api, formatToman } from "@/components/ui";
+import { api, formatToman, resolveProductImage } from "@/components/ui";
 
 type P = {
   id: string; sku: string; nameFa: string; priceCash: number; priceMarket: number | null;
@@ -39,7 +39,7 @@ function CompareContent() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-black text-slate-800">مقایسه محصولات ({products.length} از {MAX})</h1>
+      <h1 className="text-xl font-black text-slate-900">مقایسه محصولات ({products.length} از {MAX})</h1>
       <div className="card overflow-x-auto p-2">
         <table className="w-full min-w-[720px]">
           <thead>
@@ -47,11 +47,11 @@ function CompareContent() {
               <th className="th w-40">ویژگی</th>
               {products.map((p) => (
                 <th key={p.id} className="th">
-                  <Link href={`/products/${p.sku}`} className="flex flex-col items-center gap-2 hover:text-emerald-700">
+                  <Link href={`/products/${p.sku}`} className="flex flex-col items-center gap-2 hover:text-indigo-700">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.mainImage ?? "/products/GEN-000.svg"} alt={p.nameFa} className="h-20 w-20 rounded-xl object-cover" />
+                    <img src={resolveProductImage(p.sku, p.mainImage)} alt={p.nameFa} className="h-20 w-20 rounded-2xl bg-slate-50 object-contain p-1.5" />
                     <span className="line-clamp-2 max-w-36 text-xs font-bold leading-5">{p.nameFa}</span>
-                    <span className="text-emerald-700">{formatToman(p.priceCash)}</span>
+                    <span className="font-black text-indigo-700">{formatToman(p.priceCash)}</span>
                   </Link>
                 </th>
               ))}

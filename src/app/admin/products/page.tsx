@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { api, formatToman, faNum, StatusBadge, PRODUCT_LABELS } from "@/components/ui";
+import { api, formatToman, faNum, StatusBadge, PRODUCT_LABELS, resolveProductImage } from "@/components/ui";
 
 type Row = {
   id: string; sku: string; nameFa: string; status: string; priceCash: number;
@@ -78,7 +78,7 @@ export default function AdminProductsPage() {
                 <td className="td">
                   <div className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.mainImage ?? "/products/GEN-000.svg"} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                    <img src={resolveProductImage(p.sku, p.mainImage)} alt="" className="h-12 w-12 rounded-xl bg-slate-50 object-contain p-1" />
                     <div>
                       <div className="font-bold text-slate-800">{p.nameFa}</div>
                       <div className="text-xs text-slate-400" dir="ltr">{p.sku}{p.featured ? " ★" : ""}{p.isHeavy ? " (حجیم)" : ""}</div>

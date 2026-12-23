@@ -1,5 +1,42 @@
 @import "tailwindcss";
 
+/* ─── فونت وزیرمتن (بومی سرور، بدون نیاز به اینترنت) ─── */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --font-sans: "Vazirmatn", "IRANSans", Tahoma, "Segoe UI", sans-serif;
 }
@@ -10,57 +47,203 @@
 
 html {
   font-family: var(--font-sans);
+  scroll-behavior: smooth;
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-slate-100 text-slate-800 antialiased;
+  background-image:
+    radial-gradient(1200px 500px at 100% 0%, rgba(99, 102, 241, 0.07), transparent 60%),
+    radial-gradient(900px 420px at 0% 8%, rgba(168, 85, 247, 0.06), transparent 60%);
+  background-repeat: no-repeat;
   min-height: 100vh;
 }
 
-/* اعداد فارسی در جدول‌ها و مبالغ */
+/* اعداد فارسی */
 .num {
   font-feature-settings: "ss01";
 }
 
-input[type="number"]::-webkit-outer-spin-button,
-input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+/* اسکرول‌بار نامرئی برای ردیف چیپ‌ها */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
+/* ─── دکمه‌ها ─── */
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
 }
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
-  @apply bg-emerald-600 text-white shadow-sm hover:bg-emerald-700;
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/25;
+}
+.btn-primary:hover:not(:disabled) {
+  @apply shadow-lg shadow-indigo-600/45 brightness-[1.06];
+  transform: translateY(-1px);
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
 }
 .btn-outline {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
-  @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-100;
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-indigo-300 hover:text-indigo-700;
+}
+.btn-outline:hover:not(:disabled) {
+  box-shadow: 0 6px 16px -8px rgba(79, 70, 229, 0.35);
+}
+.btn-soft {
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply bg-indigo-50 text-indigo-700 hover:bg-indigo-100;
 }
 .btn-danger {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
-  @apply bg-rose-600 text-white hover:bg-rose-700;
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply bg-gradient-to-l from-rose-600 to-red-500 text-white shadow-lg shadow-rose-600/25 hover:brightness-105;
 }
 .btn-sm {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
 }
+
+/* ─── کارت‌ها ─── */
 .card {
-  @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+  @apply rounded-3xl border border-slate-200/80 bg-white;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 30px -18px rgba(15, 23, 42, 0.18);
 }
+.card-hover {
+  @apply transition-all duration-300 hover:-translate-y-1;
+}
+.card-hover:hover {
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.06),
+    0 20px 44px -18px rgba(79, 70, 229, 0.28);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+/* ─── فرم ─── */
 .input {
-  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100;
+  @apply w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.input:focus {
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
 }
 .label {
-  @apply mb-1.5 block text-xs font-semibold text-slate-600;
+  @apply mb-1.5 block text-xs font-bold text-slate-500;
 }
+
+/* ─── نشان‌ها ─── */
 .badge {
-  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  @apply inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold;
 }
+
+/* ─── جدول ─── */
 .th {
   @apply whitespace-nowrap px-4 py-3 text-right text-xs font-bold text-slate-500;
 }
 .td {
   @apply px-4 py-3 text-right text-sm;
+}
+
+/* ─── هدر شیشه‌ای ─── */
+.glass {
+  @apply border-b border-slate-200/70 bg-white/85 backdrop-blur-xl;
+  box-shadow: 0 8px 30px -18px rgba(15, 23, 42, 0.25);
+}
+
+/* ─── هیرو و پس‌زمینه‌های گرادیانی ─── */
+.hero-mesh {
+  background:
+    radial-gradient(900px 460px at 88% -12%, rgba(139, 92, 246, 0.5), transparent 62%),
+    radial-gradient(720px 400px at -8% 112%, rgba(56, 189, 248, 0.3), transparent 62%),
+    linear-gradient(135deg, #1e1b4b 0%, #312e81 48%, #4f46e5 100%);
+}
+.hero-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.grad-band {
+  background: linear-gradient(90deg, #4f46e5, #7c3aed, #db2777);
+}
+
+/* ─── کاشی‌های دسته‌بندی ─── */
+.tile {
+  @apply rounded-3xl text-white;
+  box-shadow: 0 10px 26px -14px rgba(15, 23, 42, 0.4);
+  transition: all 0.3s ease;
+}
+.tile:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.5);
+}
+.tile-1 { background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+.tile-2 { background: linear-gradient(135deg, #0ea5e9, #4f46e5); }
+.tile-3 { background: linear-gradient(135deg, #f59e0b, #f43f5e); }
+.tile-4 { background: linear-gradient(135deg, #10b981, #0ea5e9); }
+.tile-5 { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
+.tile-6 { background: linear-gradient(135deg, #14b8a6, #10b981); }
+.tile-7 { background: linear-gradient(135deg, #8b5cf6, #d946ef); }
+.tile-8 { background: linear-gradient(135deg, #f43f5e, #f59e0b); }
+.tile-9 { background: linear-gradient(135deg, #3b82f6, #14b8a6); }
+
+/* ─── اسکلتون ─── */
+.skeleton {
+  @apply animate-pulse rounded-3xl bg-slate-200/70;
+}
+
+/* ─── انیمیشن‌ها ─── */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-up {
+  animation: fade-up 0.5s ease both;
+}
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+.float-slow {
+  animation: float-slow 6s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* متن گرادیانی برند */
+.text-brand-gradient {
+  background: linear-gradient(90deg, #4f46e5, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* قاب QR */
+.qr-frame {
+  @apply rounded-2xl border border-slate-200 bg-white p-3;
+  box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+.qr-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }

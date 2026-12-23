@@ -45,8 +45,8 @@ function LoginContent() {
     <div className="mx-auto max-w-md">
       <div className="card space-y-5 p-8">
         <div className="text-center">
-          <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-600 text-2xl font-black text-white">L</div>
-          <h1 className="text-lg font-black text-slate-800">ورود / ثبت‌نام با موبایل</h1>
+          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500 text-2xl font-black text-white shadow-xl shadow-indigo-600/30">L</div>
+          <h1 className="text-lg font-black text-slate-900">ورود / ثبت‌نام با موبایل</h1>
           <p className="mt-1 text-xs text-slate-500">ثبت‌نام موبایل با کد یک‌بارمصرف (OTP) — بدون رمز عبور</p>
         </div>
 
@@ -75,7 +75,7 @@ function LoginContent() {
               />
             </div>
             {devCode && (
-              <div className="rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
+              <div className="rounded-2xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
                 شبیه‌سازی پیامک — کد آزمایشی: <b dir="ltr">{devCode}</b>
                 <div className="mt-1 text-[11px] text-amber-600">
                   تا عقد قرارداد سرویس پیامک، کد در همین صفحه نمایش داده می‌شود؛ پس از اتصال، کد فقط پیامک می‌شود.
@@ -89,7 +89,7 @@ function LoginContent() {
           </>
         )}
 
-        {error && <div className="rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</div>}
+        {error && <div className="rounded-2xl bg-rose-50 px-4 py-2.5 text-sm font-bold text-rose-700">{error}</div>}
 
         <div className="rounded-xl bg-slate-50 p-3 text-[11px] leading-5 text-slate-500">
           حساب‌های نمونه:

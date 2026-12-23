@@ -99,7 +99,7 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr,340px]">
+      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
           <div className="card p-5">
             <h3 className="mb-3 font-black text-slate-800">اقلام سفارش</h3>

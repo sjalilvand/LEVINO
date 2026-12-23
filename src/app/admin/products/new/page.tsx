@@ -142,7 +142,7 @@ export default function ProductFormPage() {
 
       {error && <div className="rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</div>}
 
-      <div className="grid gap-5 xl:grid-cols-[1fr,380px]">
+      <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <div className="card grid gap-3 p-5 sm:grid-cols-2">
             <div><label className="label">SKU (شناسه یکتا) *</label><input className="input" dir="ltr" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} disabled={isEdit} /></div>

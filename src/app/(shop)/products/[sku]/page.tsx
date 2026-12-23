@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { formatToman } from "@/lib/money";
 import { AddToCartBox, PriceHistorySection, ProductGallery } from "./detail-client";
+import { InstallmentSteps } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -53,44 +54,45 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
   const attrValues = new Map(product.attributes.map((a) => [a.attribute.key, a.value]));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* breadcrumb */}
-      <nav className="flex items-center gap-2 text-sm text-slate-500">
-        <Link href="/" className="hover:text-emerald-700">خانه</Link>
+      <nav className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <Link href="/" className="rounded-lg bg-white px-2.5 py-1 font-bold shadow-sm transition hover:text-indigo-600">خانه</Link>
         <span>/</span>
-        <Link href="/products" className="hover:text-emerald-700">فروشگاه</Link>
+        <Link href="/products" className="rounded-lg bg-white px-2.5 py-1 font-bold shadow-sm transition hover:text-indigo-600">فروشگاه</Link>
         {product.category.parent && (
           <>
             <span>/</span>
-            <Link href={`/products?category=${product.category.parent.slug}`} className="hover:text-emerald-700">
+            <Link href={`/products?category=${product.category.parent.slug}`} className="rounded-lg bg-white px-2.5 py-1 font-bold shadow-sm transition hover:text-indigo-600">
               {product.category.parent.name}
             </Link>
           </>
         )}
         <span>/</span>
-        <Link href={`/products?category=${product.category.slug}`} className="hover:text-emerald-700">
+        <Link href={`/products?category=${product.category.slug}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700">
           {product.category.name}
         </Link>
       </nav>
 
       {product.status !== "PUBLISHED" && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-800">
+        <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">
           این کالا در وضعیت «{PRODUCT_STATUS_LABEL[product.status]}» است و به‌صورت عمومی نمایش داده می‌شود ولی قابل خرید نیست.
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr,1fr,360px]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_1fr_360px]">
         <ProductGallery
           images={product.images.map((i) => ({ url: i.url, alt: i.alt }))}
           name={product.nameFa}
+          sku={product.sku}
         />
 
         <div className="space-y-5">
           <div>
-            <div className="text-sm text-slate-400">{product.brand.name} {product.nameLatin ? `— ${product.nameLatin}` : ""}</div>
+            <div className="text-sm font-bold text-indigo-500">{product.brand.name} {product.nameLatin ? <span className="text-slate-400">— {product.nameLatin}</span> : ""}</div>
             <h1 className="mt-1 text-2xl font-black leading-relaxed text-slate-900">{product.nameFa}</h1>
-            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-              <span className="badge bg-emerald-50 text-emerald-700">SKU: {product.sku}</span>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              <span className="badge bg-slate-100 text-slate-500">SKU: {product.sku}</span>
               {product.warrantyMonths && (
                 <span className="badge bg-emerald-50 text-emerald-700">
                   ضمانت {product.warrantyProvider} — {product.warrantyMonths} ماه
@@ -102,13 +104,13 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           </div>
 
           <div className="card p-5">
-            <h3 className="mb-3 font-black text-slate-800">مشخصات فنی (ویژگی‌های دسته)</h3>
-            <div className="overflow-hidden rounded-xl border border-slate-100">
+            <h3 className="mb-3 font-black text-slate-900">مشخصات فنی</h3>
+            <div className="overflow-hidden rounded-2xl border border-slate-100">
               {product.category.attributes.length === 0 && (
                 <div className="p-4 text-sm text-slate-400">برای این دسته ویژگی تعریف نشده است</div>
               )}
               {product.category.attributes.map((a, idx) => (
-                <div key={a.id} className={`flex items-center justify-between px-4 py-2.5 text-sm ${idx % 2 === 0 ? "bg-slate-50" : "bg-white"}`}>
+                <div key={a.id} className={`flex items-center justify-between px-4 py-2.5 text-sm ${idx % 2 === 0 ? "bg-slate-50/70" : "bg-white"}`}>
                   <span className="text-slate-500">
                     {a.name}{a.unit ? ` (${a.unit})` : ""}
                     {a.isRequired && <span className="text-rose-500"> *</span>}
@@ -122,7 +124,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           </div>
 
           <div className="card space-y-3 p-5">
-            <h3 className="font-black text-slate-800">درباره این محصول</h3>
+            <h3 className="font-black text-slate-900">درباره این محصول</h3>
             <p className="text-sm leading-7 text-slate-600">{product.shortDesc}</p>
             <p className="text-sm leading-7 text-slate-500">{product.description}</p>
             <p className="text-xs leading-6 text-slate-400">
@@ -132,11 +134,11 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
 
           {product.documents.length > 0 && (
             <div className="card p-5">
-              <h3 className="mb-3 font-black text-slate-800">اسناد و ضمانت‌نامه‌ها</h3>
+              <h3 className="mb-3 font-black text-slate-900">اسناد و ضمانت‌نامه‌ها</h3>
               <ul className="space-y-2 text-sm">
                 {product.documents.map((d) => (
                   <li key={d.id}>
-                    <a href={d.url} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline">
+                    <a href={d.url} target="_blank" rel="noreferrer" className="font-bold text-indigo-600 hover:underline">
                       {d.title}
                     </a>
                     <span className="text-xs text-slate-400"> — {d.type}</span>
@@ -158,8 +160,8 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           />
           {product.priceMarket && (
             <div className="card p-4 text-sm">
-              <div className="text-xs text-slate-400">قیمت مرجع بازار</div>
-              <div className="font-bold text-slate-700">{formatToman(Number(product.priceMarket))}</div>
+              <div className="text-xs font-bold text-slate-400">قیمت مرجع بازار</div>
+              <div className="font-black text-slate-700">{formatToman(Number(product.priceMarket))}</div>
               <div className="mt-1 text-xs text-slate-400">داده مرجع رقبا؛ قیمت قابل خرید از فروشگاه، قیمت نقدی بالاست.</div>
             </div>
           )}
@@ -170,6 +172,17 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
           )}
         </div>
       </div>
+
+      {/* مسیر خرید اقساطی */}
+      <section>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-black text-slate-900">
+            این کالا را اقساطی بخرید — مسیر خرید در ۴ گام
+          </h2>
+          <Link href="/installment" className="text-sm font-bold text-indigo-600 hover:underline">راهنمای کامل ←</Link>
+        </div>
+        <InstallmentSteps />
+      </section>
 
       <PriceHistorySection productId={product.id} />
     </div>

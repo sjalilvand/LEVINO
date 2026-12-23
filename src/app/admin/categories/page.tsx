@@ -58,7 +58,7 @@ export default function AdminCategoriesPage() {
       <h1 className="text-xl font-black text-slate-800">دسته‌ها و ویژگی‌های پویا</h1>
       {msg && <div className="rounded-xl bg-slate-100 px-4 py-2 text-sm text-slate-700">{msg}</div>}
 
-      <div className="grid gap-5 xl:grid-cols-[1fr,420px]">
+      <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
         <div className="space-y-3">
           {groups.map((g) => (
             <div key={g.id} className="card p-4">

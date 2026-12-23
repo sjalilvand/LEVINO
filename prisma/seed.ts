@@ -391,7 +391,7 @@ async function main() {
         priceSupplier: T(p.supplierPrice ?? p.price * 0.88),
         status: "PUBLISHED", warrantyMonths: p.warrantyMonths, warrantyProvider: p.warrantyProvider ?? p.brand,
         weightGrams: p.weight ?? 8000, isHeavy: p.heavy ?? false, requiresInstall: p.install ?? false,
-        featured: p.featured ?? false, mainImage: `/products/${p.sku}.svg`,
+        featured: p.featured ?? false, mainImage: `/products/${p.sku}.jpg`,
       },
     });
     products[p.sku] = { id: prod.id, priceCash: T(p.price), name: p.name, qty: p.stock };

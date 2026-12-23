@@ -122,7 +122,7 @@ export default function AdminOrderDetail() {
 
       {msg && <div className="rounded-xl bg-slate-100 px-4 py-2 text-sm text-slate-700">{msg}</div>}
 
-      <div className="grid gap-5 lg:grid-cols-[1fr,360px]">
+      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <div className="card p-5">
             <h3 className="mb-3 font-black text-slate-800">اقلام</h3>

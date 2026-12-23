@@ -31,7 +31,7 @@ function OrdersContent() {
     <div className="space-y-4">
       <h1 className="text-lg font-black text-slate-800">سفارش‌های من</h1>
       {sp.get("placed") && (
-        <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">
           سفارش <b>{sp.get("placed")}</b> با موفقیت ثبت شد.
         </div>
       )}
@@ -42,7 +42,7 @@ function OrdersContent() {
         </div>
       ) : (
         orders.map((o) => (
-          <Link key={o.id} href={`/orders/${o.id}`} className="card block p-5 transition hover:shadow-md">
+          <Link key={o.id} href={`/orders/${o.id}`} className="card card-hover block p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-black text-slate-800">سفارش {o.code}</div>
