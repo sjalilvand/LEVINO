@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+
+# environment secrets - هرگز کامیت نشود
+.env
+.env.local
+.env.*.local
+
+# database
+*.db
+*.db-journal
+db/
+
+# logs & misc
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# agent workspace
+agent-ctx/

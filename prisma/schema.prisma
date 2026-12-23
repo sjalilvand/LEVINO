@@ -1,0 +1,641 @@
+// LEVINO — مدل داده بر اساس بخش ۱۹ سند جامع طراحی
+// مبالغ پولی: عدد صحیح BigInt با واحد ریال (IRR) — زمان: UTC در دیتابیس، نمایش شمسی در UI
+// وضعیت‌ها: رشته با ثابت‌های تعریف‌شده در src/lib/status.ts (سازگار با SQLite و PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── هویت و دسترسی ───────────────────────────
+
+model User {
+  id            String         @id @default(cuid())
+  phone         String         @unique
+  name          String?
+  email         String?
+  role          String         @default("CUSTOMER") // ADMIN | CATALOG | SUPPLIER | FINANCE | WAREHOUSE | SUPPORT | ORG_ADMIN | OBSERVER | CUSTOMER
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  sessions      Session[]
+  addresses     Address[]
+  supplierLinks SupplierUser[]
+  orders        Order[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  code       String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Address {
+  id            String  @id @default(cuid())
+  userId        String
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  province      String
+  city          String
+  line          String
+  postalCode    String?
+  receiverName  String
+  receiverPhone String
+  isDefault     Boolean @default(false)
+}
+
+// ─────────────────────────── تأمین‌کنندگان ───────────────────────────
+
+model Supplier {
+  id                   String         @id @default(cuid())
+  code                 String         @unique
+  name                 String
+  legalName            String?
+  phone                String?
+  email                String?
+  address              String?
+  website              String?
+  commissionPercent    Int            @default(0)
+  settlementPeriodDays Int            @default(30)
+  status               String         @default("ACTIVE") // ACTIVE | SUSPENDED
+  notes                String?
+  createdAt            DateTime       @default(now())
+  users                SupplierUser[]
+  warehouses           Warehouse[]
+  contracts            Contract[]
+  products             Product[]
+}
+
+model SupplierUser {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, supplierId])
+}
+
+model Contract {
+  id                String   @id @default(cuid())
+  supplierId        String
+  supplier          Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  title             String
+  startDate         DateTime
+  endDate           DateTime
+  commissionPercent Int
+  terms             String? // JSON
+  createdAt         DateTime @default(now())
+}
+
+// ─────────────────────────── انبار و موجودی ───────────────────────────
+
+model Warehouse {
+  id         String             @id @default(cuid())
+  name       String
+  supplierId String?
+  supplier   Supplier?          @relation(fields: [supplierId], references: [id])
+  city       String?
+  isCentral  Boolean            @default(false)
+  balances   InventoryBalance[]
+}
+
+model InventoryBalance {
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  qty         Int       @default(0)
+  reserved    Int       @default(0)
+
+  @@unique([productId, warehouseId])
+}
+
+model StockMovement {
+  id          String   @id @default(cuid())
+  productId   String
+  warehouseId String
+  qty         Int
+  type        String // RESERVE | RELEASE | DEDUCT | RESTOCK | RETURN
+  refType     String?
+  refId       String?
+  note        String?
+  createdAt   DateTime @default(now())
+}
+
+// ─────────────────────────── کاتالوگ ───────────────────────────
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  nameLatin String?
+  logoUrl   String?
+  products  Product[]
+}
+
+model Category {
+  id         String              @id @default(cuid())
+  slug       String              @unique
+  name       String
+  parentId   String?
+  parent     Category?           @relation("CategoryTree", fields: [parentId], references: [id])
+  children   Category[]          @relation("CategoryTree")
+  icon       String?
+  order      Int                 @default(0)
+  isActive   Boolean             @default(true)
+  attributes CategoryAttribute[]
+  products   Product[]
+}
+
+model CategoryAttribute {
+  id           String             @id @default(cuid())
+  categoryId   String
+  category     Category           @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  key          String
+  name         String
+  type         String             @default("STRING") // STRING | NUMBER | BOOLEAN | ENUM
+  unit         String?
+  options      String? // JSON array گزینه‌ها برای ENUM
+  isRequired   Boolean            @default(false)
+  isFilterable Boolean            @default(false)
+  order        Int                @default(0)
+  values       ProductAttribute[]
+
+  @@unique([categoryId, key])
+}
+
+model Product {
+  id               String             @id @default(cuid())
+  sku              String             @unique
+  nameFa           String
+  nameLatin        String?
+  model            String?
+  gtin             String?
+  brandId          String
+  brand            Brand              @relation(fields: [brandId], references: [id])
+  categoryId       String
+  category         Category           @relation(fields: [categoryId], references: [id])
+  supplierId       String?
+  supplier         Supplier?          @relation(fields: [supplierId], references: [id])
+  shortDesc        String?
+  description      String?
+  packageContents  String?
+  priceCash        BigInt
+  priceMarket      BigInt?
+  priceSupplier    BigInt?
+  status           String             @default("DRAFT") // DRAFT | REVIEW | PUBLISHED | OUT_OF_STOCK | INACTIVE
+  warrantyMonths   Int?
+  warrantyProvider String?
+  weightGrams      Int?
+  isHeavy          Boolean            @default(false)
+  requiresInstall  Boolean            @default(false)
+  featured         Boolean            @default(false)
+  mainImage        String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  attributes       ProductAttribute[]
+  images           ProductImage[]
+  documents        ProductDocument[]
+  priceHistory     PriceHistory[]
+  inventory        InventoryBalance[]
+  cartItems        CartItem[]
+}
+
+model ProductAttribute {
+  id          String            @id @default(cuid())
+  productId   String
+  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeId String
+  attribute   CategoryAttribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  value       String
+
+  @@unique([productId, attributeId])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  isMain    Boolean @default(false)
+  order     Int     @default(0)
+}
+
+model ProductDocument {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  title     String
+  url       String
+  type      String  @default("MANUAL") // MANUAL | WARRANTY | CATALOG | ENERGY_LABEL
+}
+
+// ─────────────────────────── قیمت و تاریخچه ───────────────────────────
+
+model PriceHistory {
+  id              String   @id @default(cuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  source          String   @default("INTERNAL") // INTERNAL | TOROB | DIGIKALA | BASALAM | SUPPLIER_FEED | MARKET
+  priceType       String   @default("CASH") // CASH | MARKET | SUPPLIER | CREDIT
+  amount          BigInt
+  currency        String   @default("IRR")
+  stock           Int?
+  discountPercent Int?
+  recordedAt      DateTime @default(now())
+  qualityFlag     String?
+
+  @@index([productId, priceType, recordedAt])
+}
+
+// ─────────────────────────── منابع بیرونی ───────────────────────────
+
+model ExternalSource {
+  id            String           @id @default(cuid())
+  name          String
+  type          String           @default("API") // API | FEED | MANUAL | WEBHOOK | CONTRACT_REQUIRED
+  baseUrl       String?
+  credentialRef String?
+  status        String           @default("PENDING_CONTRACT") // CONNECTED | DISCONNECTED | ERROR | PENDING_CONTRACT
+  lastSyncAt    DateTime?
+  lastSuccessAt DateTime?
+  note          String?
+  createdAt     DateTime         @default(now())
+  records       ExternalRecord[]
+}
+
+model ExternalRecord {
+  id         String         @id @default(cuid())
+  sourceId   String
+  source     ExternalSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  externalId String
+  url        String?
+  productId  String?
+  matched    Boolean        @default(false)
+  matchScore Int?
+  payload    String? // JSON
+  fetchedAt  DateTime       @default(now())
+}
+
+// ─────────────────────────── ورود گروهی ───────────────────────────
+
+model ImportJob {
+  id         String      @id @default(cuid())
+  filename   String
+  mode       String      @default("DRY_RUN") // DRY_RUN | COMMIT
+  status     String      @default("PENDING") // PENDING | RUNNING | DONE | FAILED
+  totalRows  Int         @default(0)
+  okRows     Int         @default(0)
+  errorRows  Int         @default(0)
+  warnRows   Int         @default(0)
+  userId     String?
+  createdAt  DateTime    @default(now())
+  finishedAt DateTime?
+  rows       ImportRow[]
+}
+
+model ImportRow {
+  id      String    @id @default(cuid())
+  jobId   String
+  job     ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  rowNo   Int
+  sku     String?
+  status  String    @default("OK") // OK | ERROR | WARNING
+  data    String? // JSON
+  message String?
+}
+
+// ─────────────────────────── سبد خرید ───────────────────────────
+
+model Cart {
+  id         String     @id @default(cuid())
+  userId     String?
+  sessionKey String?
+  status     String     @default("ACTIVE") // ACTIVE | CONVERTED
+  updatedAt  DateTime   @updatedAt
+  items      CartItem[]
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  cartId    String
+  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  qty       Int     @default(1)
+
+  @@unique([cartId, productId])
+}
+
+// ─────────────────────────── تخفیف ───────────────────────────
+
+model Coupon {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  type        String    @default("PERCENT") // PERCENT | AMOUNT
+  value       Int
+  minCart     BigInt    @default(0)
+  maxDiscount BigInt?
+  startsAt    DateTime  @default(now())
+  expiresAt   DateTime?
+  usageLimit  Int?
+  usedCount   Int       @default(0)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+}
+
+// ─────────────────────────── سفارش ───────────────────────────
+
+model Order {
+  id                  String                @id @default(cuid())
+  code                String                @unique
+  userId              String?
+  user                User?                 @relation(fields: [userId], references: [id])
+  status              String                @default("DRAFT")
+  method              String                @default("CASH") // CASH | INSTALLMENT
+  subtotal            BigInt
+  discount            BigInt                @default(0)
+  shipping            BigInt                @default(0)
+  total               BigInt
+  currency            String                @default("IRR")
+  couponCode          String?
+  addressSnapshot     String // JSON
+  city                String
+  shippingMethod      String                @default("NORMAL") // NORMAL | CARGO | PICKUP
+  planId              String?
+  providerCode        String?
+  note                String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  items               OrderItem[]
+  statusHistory       OrderStatusHistory[]
+  payments            Payment[]
+  shipments           Shipment[]
+  installations       Installation[]
+  returns             ReturnRequest[]
+  creditApplication   CreditApplication?
+  installmentSchedule InstallmentSchedule[]
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  sku            String
+  nameFa         String
+  unitPrice      BigInt
+  qty            Int
+  lineTotal      BigInt
+  supplierId     String?
+  warrantyMonths Int?
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  from      String?
+  to        String
+  note      String?
+  userId    String?
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────── پرداخت ───────────────────────────
+
+model Payment {
+  id          String           @id @default(cuid())
+  orderId     String
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider    String           @default("ZARINPAL")
+  method      String           @default("CASH") // CASH | INSTALLMENT
+  amount      BigInt
+  status      String           @default("CREATED") // CREATED | REDIRECTED | AWAITING_RESULT | VERIFIED | FAILED | UNKNOWN | REFUNDED | SETTLEMENT_PENDING
+  authority   String?
+  refId       String?
+  intentToken String           @unique
+  fee         BigInt?
+  verifiedAt  DateTime?
+  refundedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  attempts    PaymentAttempt[]
+  refunds     Refund[]
+  settlements Settlement[]
+}
+
+model PaymentAttempt {
+  id        String   @id @default(cuid())
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  status    String
+  message   String?
+  createdAt DateTime @default(now())
+}
+
+model Refund {
+  id        String   @id @default(cuid())
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amount    BigInt
+  reason    String?
+  userId    String?
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────── اعتبار و اقساط ───────────────────────────
+
+model CreditProvider {
+  id            String              @id @default(cuid())
+  code          String              @unique
+  name          String
+  active        Boolean             @default(false)
+  webhookSecret String?
+  settings      String? // JSON
+  note          String?
+  plans         InstallmentPlan[]
+  applications  CreditApplication[]
+}
+
+model InstallmentPlan {
+  id                 String              @id @default(cuid())
+  providerId         String
+  provider           CreditProvider      @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  title              String
+  minAmount          BigInt
+  maxAmount          BigInt
+  downPaymentPercent Int                 @default(0)
+  monthsOptions      String // JSON array مانند [3,6,9,12]
+  feePercent         Int                 @default(0) // کارمزد کل روی مبلغ مشمول اعتبار
+  serviceFee         BigInt              @default(0)
+  categoryIds        String? // JSON؛ null یعنی همه دسته‌ها
+  active             Boolean             @default(true)
+  priority           Int                 @default(0)
+  applications       CreditApplication[]
+}
+
+model CreditApplication {
+  id                 String                @id @default(cuid())
+  orderId            String                @unique
+  order              Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  providerId         String
+  provider           CreditProvider        @relation(fields: [providerId], references: [id])
+  planId             String
+  plan               InstallmentPlan       @relation(fields: [planId], references: [id])
+  userId             String?
+  phone              String
+  nationalId         String?
+  months             Int
+  downPaymentPercent Int
+  financedAmount     BigInt
+  monthlyInstallment BigInt
+  totalPayable       BigInt
+  status             String                @default("SUBMITTED") // SUBMITTED | UNDER_REVIEW | ACTION_REQUIRED | APPROVED | REJECTED | PURCHASE_CONFIRMED | CANCELLED | EXPIRED
+  externalRef        String?
+  statusNote         String?
+  submittedAt        DateTime              @default(now())
+  decidedAt          DateTime?
+  schedule           InstallmentSchedule[]
+}
+
+model InstallmentSchedule {
+  id            String              @id @default(cuid())
+  applicationId String
+  application   CreditApplication   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  orderId       String
+  order         Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  monthNo       Int
+  amount        BigInt
+  dueDate       DateTime
+  status        String              @default("PENDING") // PENDING | PAID | LATE | ADJUSTED | CANCELLED
+  paidAt        DateTime?
+}
+
+// ─────────────────────────── تسویه و مغایرت ───────────────────────────
+
+model Settlement {
+  id             String    @id @default(cuid())
+  paymentId      String?
+  payment        Payment?  @relation(fields: [paymentId], references: [id])
+  providerRef    String
+  orderId        String?
+  type           String    @default("GATEWAY") // GATEWAY | CREDIT
+  expectedAmount BigInt
+  settledAmount  BigInt?
+  fee            BigInt?
+  dueDate        DateTime?
+  status         String    @default("PENDING") // PENDING | PARTIAL | COMPLETE | DISCREPANCY
+  note           String?
+  settledAt      DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model ReconciliationRun {
+  id       String   @id @default(cuid())
+  scope    String
+  findings String? // JSON
+  ranAt    DateTime @default(now())
+}
+
+// ─────────────────────────── ارسال، نصب و خدمات ───────────────────────────
+
+model Shipment {
+  id           String          @id @default(cuid())
+  orderId      String
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method       String          @default("NORMAL") // NORMAL | CARGO
+  carrierName  String?
+  trackingCode String?
+  status       String          @default("PENDING") // PENDING | PREPARING | SHIPPED | DELIVERED | FAILED | RETURNED
+  fee          BigInt          @default(0)
+  city         String
+  events       ShipmentEvent[]
+  createdAt    DateTime        @default(now())
+}
+
+model ShipmentEvent {
+  id         String   @id @default(cuid())
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status     String
+  note       String?
+  occurredAt DateTime @default(now())
+}
+
+model Installation {
+  id             String    @id @default(cuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  technicianName String
+  scheduledAt    DateTime
+  doneAt         DateTime?
+  serialNumber   String?
+  checklist      String? // JSON
+  customerSigned Boolean   @default(false)
+  fee            BigInt?
+  status         String    @default("PENDING") // PENDING | DONE | FAILED
+}
+
+// ─────────────────────────── مرجوعی ───────────────────────────
+
+model ReturnRequest {
+  id           String       @id @default(cuid())
+  code         String       @unique
+  orderId      String
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId       String?
+  reason       String
+  status       String       @default("REQUESTED") // REQUESTED | UNDER_REVIEW | APPROVED | REJECTED | RECEIVED | REFUNDED | CLOSED
+  refundAmount BigInt?
+  debtAdjusted Boolean      @default(false)
+  note         String?
+  decidedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  items        ReturnItem[]
+}
+
+model ReturnItem {
+  id          String        @id @default(cuid())
+  returnId    String
+  returnReq   ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItemId String
+  qty         Int
+}
+
+// ─────────────────────────── ممیزی و تنظیمات ───────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  userPhone String?
+  action    String
+  entity    String
+  entityId  String?
+  before    String? // JSON
+  after     String? // JSON
+  ip        String?
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+}
