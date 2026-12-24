@@ -162,6 +162,17 @@ export const SETTLEMENT_LABELS: Record<string, string> = {
   DISCREPANCY: "دارای مغایرت",
 };
 
+export const PAYMENT_FA: Record<string, string> = {
+  CREATED: "ایجادشده",
+  REDIRECTED: "هدایت‌شده به درگاه",
+  AWAITING_RESULT: "در انتظار نتیجه",
+  VERIFIED: "تأیید‌شده",
+  FAILED: "ناموفق",
+  UNKNOWN: "نامشخص",
+  REFUNDED: "برگشت‌داده‌شده",
+  SETTLEMENT_PENDING: "در انتظار تسویه شریک",
+};
+
 export const CREDIT_STATUS_FA: Record<string, string> = {
   SUBMITTED: "ارسال به شریک",
   UNDER_REVIEW: "در حال بررسی",
