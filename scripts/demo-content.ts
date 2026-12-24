@@ -1,7 +1,7 @@
 /**
  * LEVINO — محتوای نمونه idempotent (پس از هر استقرار اجرا می‌شود)
  * فقط موارد «نمونه» را در صورت نبود می‌سازد؛ هیچ داده واقعی را تغییر نمی‌دهد:
- *  - کد تخفیف خوش‌آمدگویی WELCOME10 (۵٪ با سقف)
+ *  - کد تخفیف خوش‌آمدگویی WELCOME10 (۱۰٪ با سقف)
  *  - چند نظر نمونه تأییدشده برای محصولات پرتکرار (فقط اگر محصول هیچ نظری ندارد)
  */
 import { PrismaClient } from "@prisma/client";
@@ -25,7 +25,7 @@ async function ensureCoupon() {
       source: "CAMPAIGN",
     },
   });
-  console.log("✔ کد تخفیف نمونه WELCOME10 ساخته شد (۵٪ — سقف ۲ میلیون تومان)");
+  console.log("✔ کد تخفیف نمونه WELCOME10 ساخته شد (۱۰٪ — سقف ۲ میلیون تومان)");
 }
 
 const SAMPLE_REVIEWS: { sku: string; authorName: string; overall: number; quality: number; value: number; ease: number; body: string }[] = [

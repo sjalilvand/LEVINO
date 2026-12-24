@@ -3,6 +3,7 @@
  * اجرا: npm run db:seed
  */
 import { PrismaClient } from "@prisma/client";
+import { HEATER_PRODUCTS, HEATER_BRANDS, PRICE_REFRESH } from "./heater-catalog";
 
 const db = new PrismaClient();
 
@@ -101,10 +102,11 @@ async function main() {
   await db.warehouse.create({ data: { name: "انبار پارس", supplierId: pars.id, city: "تهران" } });
 
   console.log("برندها ...");
-  const brandNames = [
+  const brandNames: [string, string][] = [
     ["اسنوا", "SNOWA"], ["سامسونگ", "SAMSUNG"], ["امرسان", "EMERSON"], ["ال‌جی", "LG"],
     ["بوش", "BOSCH"], ["فیلیپس", "PHILIPS"], ["ایکس‌ویژن", "XVISION"], ["گلدیران", "GOLDIRAN"],
     ["ایران رادیاتور", "IRAN-RADIATOR"], ["دی‌لونگی", "DELONGHI"], ["مایر", "MAYER"], ["سانویی", "SANOEI"],
+    ...HEATER_BRANDS,
   ];
   const brands: Record<string, { id: string }> = {};
   for (const [name, latin] of brandNames) {
@@ -376,6 +378,20 @@ async function main() {
       warrantyMonths: 12, warrantyProvider: "سانویی", weight: 1400,
       short: "اتو بخار دستی با بدنه سرامیکی و کشیدن بدون خمیدگی.", stock: 35 },
   ];
+
+  // بخاری‌های v1.3.0 — داده واقعی ترب (عکس و قیمت)
+  P.push(...HEATER_PRODUCTS.map((h) => ({
+    sku: h.sku, name: h.name, latin: h.latin, brand: h.brand, leaf: "heater", supplier: "SUP-ALBORZ",
+    price: h.cash, market: h.market, supplierPrice: h.supplierPrice,
+    attrs: h.attrs as Record<string, string>,
+    warrantyMonths: h.warrantyMonths, warrantyProvider: h.brand, weight: h.weight,
+    featured: h.featured, short: h.short, stock: h.stock,
+  })));
+  // قیمت‌های به‌روز ۱۴۰۵ — منبع واحد با catalog-refresh
+  for (const p of P) {
+    const r = PRICE_REFRESH[p.sku];
+    if (r) { p.price = r.cash; p.market = r.market; p.supplierPrice = r.supplier; }
+  }
 
   const products: Record<string, { id: string; priceCash: bigint; name: string; qty: number }> = {};
   for (const p of P) {
