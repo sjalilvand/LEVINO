@@ -450,7 +450,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-white/5 py-4 text-center text-xs text-slate-500">
-        LEVINO — سامانه فروشگاه هوشمند لوازم خانگی | نسخه ۱.۲ — با قابلیت‌های الهام‌گرفته از دیجی‌کالا، ترب و باسلام
+        LEVINO — سامانه فروشگاه هوشمند لوازم خانگی | نسخه ۱.۳.۱ — با قابلیت‌های الهام‌گرفته از دیجی‌کالا، ترب و باسلام
       </div>
     </footer>
   );

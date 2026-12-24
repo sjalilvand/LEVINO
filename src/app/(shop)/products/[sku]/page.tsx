@@ -5,6 +5,7 @@ import { formatToman } from "@/lib/money";
 import { AddToCartBox, PriceHistorySection, ProductGallery, ReviewSection, PriceAlertButton } from "./detail-client";
 import { InstallmentSteps, ProductCard } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL } from "@/lib/status";
+import { DOC_TYPE_FA } from "@/lib/doc-content";
 
 export const dynamic = "force-dynamic";
 
@@ -160,7 +161,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
                     <a href={d.url} target="_blank" rel="noreferrer" className="font-bold text-indigo-600 hover:underline">
                       {d.title}
                     </a>
-                    <span className="text-xs text-slate-400"> — {d.type}</span>
+                    <span className="text-xs text-slate-400"> — {DOC_TYPE_FA[d.type] ?? d.type}</span>
                   </li>
                 ))}
               </ul>

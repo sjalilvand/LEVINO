@@ -421,10 +421,10 @@ async function main() {
       data: { productId: prod.id, url: `/products/${p.sku}.svg`, alt: p.name, isMain: true, order: 0 },
     });
     await db.productDocument.create({
-      data: { productId: prod.id, title: `دفترچه راهنما ${p.name}`, url: `/products/${p.sku}.svg`, type: "MANUAL" },
+      data: { productId: prod.id, title: `دفترچه راهنما ${p.name}`, url: `/docs/manual/${p.sku}`, type: "MANUAL" },
     });
     await db.productDocument.create({
-      data: { productId: prod.id, title: `برگه ضمانت ${p.warrantyProvider ?? p.brand}`, url: `/products/${p.sku}.svg`, type: "WARRANTY" },
+      data: { productId: prod.id, title: `ضمانت‌نامه ${p.warrantyProvider ?? p.brand}`, url: `/docs/warranty/${p.sku}`, type: "WARRANTY" },
     });
 
     // موجودی: انبار مرکزی + انبار تأمین‌کننده

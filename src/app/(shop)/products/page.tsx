@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ProductCard, api, faNum, type ProductCardData } from "@/components/ui";
 
 type Cat = { slug: string; name: string; icon: string | null; count: number; children: { slug: string; name: string; count: number; attributes: AttrDef[] }[] };
@@ -13,17 +13,17 @@ function FiltersContent(props: {
   q: string; setQ: (v: string) => void;
   cats: Cat[]; category: string; setCategory: (v: string) => void;
   activeLeaf: Cat["children"][number] | null;
-  attrFilters: Record<string, string>; setAttrFilters: (v: Record<string, string>) => void;
+  attrFilters: Record<string, string>; setAttrFilter: (key: string, v: string) => void;
   brands: Brand[]; selectedBrands: string[]; setSelectedBrands: (v: string[]) => void;
   min: string; setMin: (v: string) => void;
   max: string; setMax: (v: string) => void;
   inStock: boolean; setInStock: (v: boolean) => void;
 }) {
   const {
-    q, setQ, cats, category, setCategory, activeLeaf, attrFilters, setAttrFilters,
+    q, setQ, cats, category, setCategory, activeLeaf, attrFilters, setAttrFilter,
     brands, selectedBrands, setSelectedBrands, min, setMin, max, setMax, inStock, setInStock,
   } = props;
-  const reset = () => { setCategory(""); setAttrFilters({}); };
+  const reset = () => { setCategory(""); };
   return (
     <div className="space-y-4">
       <div className="card p-4">
@@ -45,7 +45,7 @@ function FiltersContent(props: {
             {g.children.map((leaf) => (
               <button
                 key={leaf.slug}
-                onClick={() => { setCategory(leaf.slug); setAttrFilters({}); }}
+                onClick={() => setCategory(leaf.slug)}
                 className={`block w-full rounded-xl px-3 py-2 text-right text-sm transition ${category === leaf.slug ? "bg-indigo-50 font-black text-indigo-700" : "text-slate-600 hover:bg-slate-50"}`}
               >
                 {leaf.name} <span className="text-[11px] font-normal text-slate-400">({faNum(leaf.count)})</span>
@@ -65,7 +65,7 @@ function FiltersContent(props: {
                 <select
                   className="input"
                   value={attrFilters[a.key] ?? ""}
-                  onChange={(e) => { setAttrFilters({ ...attrFilters, [a.key]: e.target.value }); }}
+                  onChange={(e) => { setAttrFilter(a.key, e.target.value); }}
                 >
                   <option value="">همه</option>
                   {(a.type === "BOOLEAN"
@@ -81,7 +81,7 @@ function FiltersContent(props: {
                   type="number"
                   placeholder="مقدار دقیق"
                   value={attrFilters[a.key] ?? ""}
-                  onChange={(e) => { setAttrFilters({ ...attrFilters, [a.key]: e.target.value }); }}
+                  onChange={(e) => { setAttrFilter(a.key, e.target.value); }}
                 />
               )}
             </div>
@@ -125,22 +125,87 @@ function FiltersContent(props: {
 
 function ProductsContent() {
   const sp = useSearchParams();
+  const router = useRouter();
   const [cats, setCats] = useState<Cat[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [data, setData] = useState<Resp | null>(null);
   const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState(sp.get("q") ?? "");
-  const [page, setPage] = useState(1);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  // فیلترها
-  const [category, setCategory] = useState(sp.get("category") ?? "");
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
-  const [min, setMin] = useState("");
-  const [max, setMax] = useState("");
-  const [sort, setSort] = useState(sp.get("sort") ?? "newest");
-  const [inStock, setInStock] = useState(false);
-  const [attrFilters, setAttrFilters] = useState<Record<string, string>>({});
+  // ── همه فیلترها مستقیم از URL خوانده می‌شوند (منبع واحد حقیقت) ──
+  // این کار باعث می‌شود: کلیک دسته از منو وقتی روی همین صفحه‌اییم فوراً اعمال شود،
+  // دکمه بازگشت مرورگر و اشتراک‌گذاری لینک درست کار کند و صفحه‌بندی در URL ثبت شود.
+  const q = sp.get("q") ?? "";
+  const category = sp.get("category") ?? "";
+  const min = sp.get("min") ?? "";
+  const max = sp.get("max") ?? "";
+  const sort = sp.get("sort") ?? "newest";
+  const inStock = sp.get("instock") === "1";
+  const selectedBrands = useMemo(() => sp.getAll("brand").filter(Boolean), [sp]);
+  const attrFilters = useMemo(() => {
+    const o: Record<string, string> = {};
+    for (const [k, v] of sp.entries()) if (k.startsWith("attr.") && v) o[k.slice(5)] = v;
+    return o;
+  }, [sp]);
+  const page = Math.max(1, Math.floor(Number(sp.get("page") ?? "1") || 1));
+
+  // ── تغییر هر فیلتر = تغییر URL (بدون رفرش کامل و بدون اسکرول) ──
+  const applyParams = useCallback((patch: Record<string, string | string[] | null>) => {
+    const next = new URLSearchParams(sp.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      next.delete(k);
+      if (v === null || v === undefined || v === "") continue;
+      if (Array.isArray(v)) v.forEach((x) => next.append(k, x));
+      else next.set(k, String(v));
+    }
+    router.replace(`/products?${next.toString()}`, { scroll: false });
+  }, [sp, router]);
+
+  const clearAttrsPatch = useMemo(() => {
+    const p: Record<string, string | string[] | null> = {};
+    for (const k of Object.keys(attrFilters)) p[`attr.${k}`] = null;
+    return p;
+  }, [attrFilters]);
+
+  const setCategory = useCallback((v: string) => {
+    applyParams({ category: v || null, page: null, ...clearAttrsPatch });
+  }, [applyParams, clearAttrsPatch]);
+
+  const setAttrFilter = useCallback((key: string, v: string) => {
+    applyParams({ [`attr.${key}`]: v || null, page: null });
+  }, [applyParams]);
+
+  const setSelectedBrands = useCallback((v: string[]) => {
+    applyParams({ brand: v.length ? v : null, page: null });
+  }, [applyParams]);
+
+  const setMin = useCallback((v: string) => { applyParams({ min: v || null, page: null }); }, [applyParams]);
+  const setMax = useCallback((v: string) => { applyParams({ max: v || null, page: null }); }, [applyParams]);
+  const setInStock = useCallback((v: boolean) => { applyParams({ instock: v ? "1" : null, page: null }); }, [applyParams]);
+
+  // جست‌وجو: تایپ روان + اعمال با تأخیر کوتاه در URL
+  const [qInput, setQInput] = useState(q);
+  const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { setQInput(q); }, [q]);
+  const setQ = useCallback((v: string) => {
+    setQInput(v);
+    if (qTimer.current) clearTimeout(qTimer.current);
+    qTimer.current = setTimeout(() => applyParams({ q: v.trim() || null, page: null }), 450);
+  }, [applyParams]);
+  useEffect(() => () => { if (qTimer.current) clearTimeout(qTimer.current); }, []);
+
+  const setSort = useCallback((v: string) => { applyParams({ sort: v === "newest" ? null : v, page: null }); }, [applyParams]);
+  const goPage = useCallback((n: number) => {
+    applyParams({ page: n > 1 ? String(n) : null });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [applyParams]);
+
+  const clearAll = useCallback(() => {
+    const patch: Record<string, string | string[] | null> = { q: null, category: null, brand: null, min: null, max: null, instock: null, sort: null, page: null };
+    for (const k of Object.keys(attrFilters)) patch[`attr.${k}`] = null;
+    setQInput("");
+    applyParams(patch);
+  }, [applyParams, attrFilters]);
 
   useEffect(() => {
     api<{ categories: Cat[] }>("/api/v1/categories").then((d) => setCats(d.categories)).catch(() => {});
@@ -181,19 +246,35 @@ function ProductsContent() {
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
+  // شماره صفحات با پنجره حول صفحه فعلی
+  const pageNumbers = useMemo(() => {
+    const win = 2;
+    const set = new Set<number>([1, totalPages, page - win, page - 1, page, page + 1, page + win]);
+    const arr = [...set].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+    const out: (number | "…")[] = [];
+    let prev = 0;
+    for (const n of arr) {
+      if (n - prev > 1) out.push("…");
+      out.push(n);
+      prev = n;
+    }
+    return out;
+  }, [page, totalPages]);
+
+  const filters = {
+    q: qInput, setQ,
+    cats, category, setCategory,
+    activeLeaf, attrFilters, setAttrFilter,
+    brands, selectedBrands, setSelectedBrands,
+    min, setMin, max, setMax,
+    inStock, setInStock,
+  };
+
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
       {/* ستون فیلتر — دسکتاپ */}
       <aside className="hidden lg:block">
-        <FiltersContent
-          q={q} setQ={(v) => { setQ(v); setPage(1); }}
-          cats={cats} category={category} setCategory={(v) => { setCategory(v); setPage(1); }}
-          activeLeaf={activeLeaf} attrFilters={attrFilters} setAttrFilters={(v) => { setAttrFilters(v); setPage(1); }}
-          brands={brands} selectedBrands={selectedBrands} setSelectedBrands={(v) => { setSelectedBrands(v); setPage(1); }}
-          min={min} setMin={(v) => { setMin(v); setPage(1); }}
-          max={max} setMax={(v) => { setMax(v); setPage(1); }}
-          inStock={inStock} setInStock={(v) => { setInStock(v); setPage(1); }}
-        />
+        <FiltersContent {...filters} />
       </aside>
 
       {/* کشوی فیلتر — موبایل */}
@@ -205,15 +286,7 @@ function ProductsContent() {
               <span className="font-black text-slate-900">فیلترها</span>
               <button onClick={() => setFilterOpen(false)} className="rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600">بستن</button>
             </div>
-            <FiltersContent
-              q={q} setQ={(v) => { setQ(v); setPage(1); }}
-              cats={cats} category={category} setCategory={(v) => { setCategory(v); setPage(1); }}
-              activeLeaf={activeLeaf} attrFilters={attrFilters} setAttrFilters={(v) => { setAttrFilters(v); setPage(1); }}
-              brands={brands} selectedBrands={selectedBrands} setSelectedBrands={(v) => { setSelectedBrands(v); setPage(1); }}
-              min={min} setMin={(v) => { setMin(v); setPage(1); }}
-              max={max} setMax={(v) => { setMax(v); setPage(1); }}
-              inStock={inStock} setInStock={(v) => { setInStock(v); setPage(1); }}
-            />
+            <FiltersContent {...filters} />
             <button onClick={() => setFilterOpen(false)} className="btn-primary mt-4 w-full">مشاهده نتایج</button>
           </div>
         </div>
@@ -223,7 +296,7 @@ function ProductsContent() {
       <div>
         {/* نوار بالا — شامل دکمه فیلتر موبایل */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button onClick={() => setFilterOpen(true)} className="btn-outline btn-sm lg:hidden">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-4 w-4"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
               فیلترها
@@ -232,10 +305,13 @@ function ProductsContent() {
               {data ? `${faNum(data.total)} محصول یافت شد` : "در حال بارگذاری…"}
             </div>
             {activeLeaf && (
-              <span className="badge bg-indigo-50 text-indigo-700">{activeLeaf.name}</span>
+              <button onClick={() => setCategory("")} className="badge bg-indigo-50 text-indigo-700 hover:bg-indigo-100" title="حذف فیلتر دسته">
+                {activeLeaf.name} ✕
+              </button>
             )}
+            {q && <button onClick={() => setQ("")} className="badge bg-slate-100 text-slate-600 hover:bg-slate-200">جست‌وجو: {q} ✕</button>}
           </div>
-          <select className="input max-w-48 text-sm" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
+          <select className="input max-w-48 text-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="newest">جدیدترین</option>
             <option value="price_asc">ارزان‌ترین</option>
             <option value="price_desc">گران‌ترین</option>
@@ -256,17 +332,29 @@ function ProductsContent() {
           <div className="card p-12 text-center">
             <div className="text-3xl">🔍</div>
             <div className="mt-3 font-black text-slate-600">محصولی با این فیلترها یافت نشد</div>
-            <button onClick={() => { setCategory(""); setSelectedBrands([]); setMin(""); setMax(""); setInStock(false); setAttrFilters({}); setQ(""); setPage(1); }} className="btn-soft mt-4">
-              پاک‌سازی فیلترها
-            </button>
+            <button onClick={clearAll} className="btn-soft mt-4">پاک‌سازی فیلترها</button>
           </div>
         )}
 
+        {/* صفحه‌بندی — شماره‌ای و همگام با URL */}
         {totalPages > 1 && (
-          <div className="mt-8 flex items-center justify-center gap-2">
-            <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="btn-outline btn-sm">قبلی</button>
-            <span className="text-sm font-bold text-slate-500">صفحه {faNum(page)} از {faNum(totalPages)}</span>
-            <button disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="btn-outline btn-sm">بعدی</button>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-1.5">
+            <button disabled={page <= 1} onClick={() => goPage(page - 1)} className="btn-outline btn-sm">قبلی</button>
+            {pageNumbers.map((n, i) =>
+              n === "…" ? (
+                <span key={`e${i}`} className="px-1 text-slate-400">…</span>
+              ) : (
+                <button
+                  key={n}
+                  onClick={() => goPage(n)}
+                  className={`h-9 min-w-9 rounded-xl px-2 text-sm font-bold transition ${n === page ? "bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25" : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600"}`}
+                >
+                  {faNum(n)}
+                </button>
+              )
+            )}
+            <button disabled={page >= totalPages} onClick={() => goPage(page + 1)} className="btn-outline btn-sm">بعدی</button>
+            <span className="mx-2 text-xs font-bold text-slate-400">صفحه {faNum(page)} از {faNum(totalPages)}</span>
           </div>
         )}
       </div>

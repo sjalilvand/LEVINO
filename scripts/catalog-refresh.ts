@@ -1,9 +1,10 @@
 /**
- * LEVINO — به‌روزرسانی کاتالوگ نسخه 1.3.0 (idempotent — پس از هر استقرار اجرا می‌شود)
+ * LEVINO — به‌روزرسانی کاتالوگ نسخه 1.3.1 (idempotent — پس از هر استقرار اجرا می‌شود)
  *  ۱) افزودن ۱۳ بخاری جدید با عکس و قیمت واقعی ترب (در صورت نبود)
  *  ۲) به‌روزرسانی قیمت‌های ۱۴۰۵ محصولات موجود + ثبت در تاریخچه قیمت + لاگ ممیزی
  *  ۳) اصلاح تصویر اصلی محصولات قدیمی از svg به jpg واقعی
  *  ۴) واحد ویژگی «توان حرارتی» دسته بخاری (وات/کیلوکالری)
+ *  ۵) ترمیم اسناد محصول: URL دفترچه راهنما و ضمانت‌نامه به صفحهٔ سند واقعی (/docs/…)
  * هیچ داده‌ای حذف نمی‌شود؛ اجرای مکرر بدون اثر است.
  */
 import { PrismaClient } from "@prisma/client";
@@ -95,10 +96,10 @@ async function ensureHeaterProducts() {
       data: { productId: prod.id, url: `/products/${def.sku}.jpg`, alt: def.name, isMain: true, order: 0 },
     });
     await db.productDocument.create({
-      data: { productId: prod.id, title: `دفترچه راهنما ${def.name}`, url: `/products/${def.sku}.jpg`, type: "MANUAL" },
+      data: { productId: prod.id, title: `دفترچه راهنما ${def.name}`, url: `/docs/manual/${def.sku}`, type: "MANUAL" },
     });
     await db.productDocument.create({
-      data: { productId: prod.id, title: `برگه ضمانت ${def.brand}`, url: `/products/${def.sku}.jpg`, type: "WARRANTY" },
+      data: { productId: prod.id, title: `ضمانت‌نامه ${def.brand}`, url: `/docs/warranty/${def.sku}`, type: "WARRANTY" },
     });
 
     await db.inventoryBalance.create({
@@ -193,13 +194,54 @@ async function normalizeImages() {
   if (prods.length > 0) console.log(`✔ تصویر اصلی ${prods.length} محصول قدیمی به jpg اصلاح شد`);
 }
 
+/**
+ * ترمیم اسناد محصول (v1.3.1): در نسخه‌های قبلی URL دفترچه/ضمانت به عکس کالا اشاره می‌کرد
+ * و کلیک روی سند، صفحهٔ خالی (عکس) باز می‌کرد. این مرحله همهٔ اسناد را به صفحهٔ سند واقعی
+ * (/docs/manual/{sku} و /docs/warranty/{sku}) هدایت می‌کند — روی دیتابیس موجود سرور نیز اعمال می‌شود.
+ */
+async function normalizeDocuments() {
+  const prods = await db.product.findMany({
+    where: { documents: { some: {} } },
+    select: { id: true, sku: true, nameFa: true, warrantyProvider: true, documents: { select: { id: true, type: true, url: true, title: true } } },
+  });
+  let fixed = 0;
+  for (const p of prods) {
+    for (const d of p.documents) {
+      if (d.type === "MANUAL" && d.url !== `/docs/manual/${p.sku}`) {
+        await db.productDocument.update({ where: { id: d.id }, data: { url: `/docs/manual/${p.sku}` } });
+        fixed++;
+      } else if (d.type === "WARRANTY" && d.url !== `/docs/warranty/${p.sku}`) {
+        await db.productDocument.update({
+          where: { id: d.id },
+          data: { url: `/docs/warranty/${p.sku}`, title: d.title.startsWith("برگه ضمانت") ? d.title.replace("برگه ضمانت", "ضمانت‌نامه") : d.title },
+        });
+        fixed++;
+      }
+    }
+    // کالاهایی که سند ندارند، سند پیش‌فرض برایشان ساخته می‌شود
+    const hasManual = p.documents.some((d) => d.type === "MANUAL");
+    const hasWarranty = p.documents.some((d) => d.type === "WARRANTY");
+    if (!hasManual) {
+      await db.productDocument.create({ data: { productId: p.id, title: `دفترچه راهنما ${p.nameFa}`, url: `/docs/manual/${p.sku}`, type: "MANUAL" } });
+      fixed++;
+    }
+    if (!hasWarranty) {
+      await db.productDocument.create({ data: { productId: p.id, title: `ضمانت‌نامه ${p.warrantyProvider ?? "LEVINO"}`, url: `/docs/warranty/${p.sku}`, type: "WARRANTY" } });
+      fixed++;
+    }
+  }
+  if (fixed > 0) console.log(`✔ ${fixed} سند محصول ترمیم/ایجاد شد (لینک دفترچه و ضمانت‌نامه به صفحهٔ سند واقعی)`);
+  else console.log("اسناد محصولات از قبل سالم بودند (بدون تغییر)");
+}
+
 async function main() {
-  console.log("==> به‌روزرسانی کاتالوگ v1.3.0 (بخاری‌های ترب + قیمت‌های ۱۴۰۵)");
+  console.log("==> به‌روزرسانی کاتالوگ v1.3.1 (بخاری‌های ترب + قیمت‌های ۱۴۰۵ + ترمیم اسناد)");
   await ensureBrands();
   await ensureThermalPowerUnit();
   await ensureHeaterProducts();
   await refreshPrices();
   await normalizeImages();
+  await normalizeDocuments();
   console.log("✔ کاتالوگ به‌روزرسانی شد (idempotent)");
 }
 

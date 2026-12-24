@@ -30,7 +30,7 @@ export async function GET(req: Request) {
       include: {
         items: true,
         user: { select: { phone: true, name: true } },
-        creditApplication: { include: { provider: true } },
+        creditApplication: { include: { provider: true, schedule: true } },
         payments: true,
       },
     }),
@@ -46,6 +46,9 @@ export async function GET(req: Request) {
       itemCount: o.items.length,
       provider: o.creditApplication?.provider.name,
       paymentStatus: o.payments[0]?.status,
+      paymentProvider: o.payments[0]?.provider,
+      creditStatus: o.creditApplication?.status,
+      creditScheduleCount: o.creditApplication?.schedule.length ?? 0,
     })),
   });
 }
