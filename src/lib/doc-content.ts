@@ -392,11 +392,12 @@ export function buildManualSections(input: {
   sections.push({ title: "دربارهٔ این دفترچه", kind: "text", text: `${prof.intro}` });
 
   if (p.specs.length > 0) {
+    const faBool = (v: string | null) => (v === "true" ? "دارد" : v === "false" ? "ندارد" : v);
     sections.push({
       title: "مشخصات فنی کالا",
       kind: "table",
       head: ["ویژگی", "مقدار"],
-      rows: p.specs.map((s) => [`${s.name}${s.unit ? ` (${s.unit})` : ""}`, s.value ?? "اعلام‌نشده"]),
+      rows: p.specs.map((s) => [`${s.name}${s.unit ? ` (${s.unit})` : ""}`, faBool(s.value) ?? "اعلام‌نشده"]),
     });
   }
 
