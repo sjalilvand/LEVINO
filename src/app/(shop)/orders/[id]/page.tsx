@@ -7,7 +7,8 @@ import { api, formatToman, faNum, faDateTime, ORDER_STATUS_FA, StatusBadge } fro
 type OrderDetail = {
   order: {
     id: string; code: string; status: string; method: string;
-    subtotal: number; discount: number; shipping: number; total: number;
+    subtotal: number; discount: number; shipping: number; total: number; walletUsed: number;
+    customerConfirmedAt: string | null;
     couponCode: string | null; city: string; shippingMethod: string; createdAt: string; note: string | null;
     addressSnapshot: string;
     items: { id: string; sku: string; nameFa: string; unitPrice: number; qty: number; lineTotal: number; warrantyMonths: number | null }[];
@@ -32,6 +33,8 @@ export default function OrderDetailPage() {
   const [data, setData] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [returnMsg, setReturnMsg] = useState<string | null>(null);
+  const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     try {
@@ -57,6 +60,20 @@ export default function OrderDetailPage() {
     } catch (e) {
       setReturnMsg((e as Error).message);
     }
+  }
+
+  async function confirmDelivery() {
+    if (!data) return;
+    setBusy(true);
+    setConfirmMsg(null);
+    try {
+      await api(`/api/v1/orders/${data.order.id}/confirm-delivery`, { method: "POST" });
+      setConfirmMsg("تحویل تأیید شد و سفارش تکمیل شد — از خرید شما متشکریم!");
+      await load();
+    } catch (e) {
+      setConfirmMsg((e as Error).message);
+    }
+    setBusy(false);
   }
 
   if (error) return <div className="card p-8 text-center text-rose-600">{error}</div>;
@@ -201,6 +218,7 @@ export default function OrderDetailPage() {
           <div className="card space-y-2 p-5 text-sm">
             <div className="flex justify-between text-slate-600"><span>جمع کالاها</span><span>{formatToman(o.subtotal)}</span></div>
             {o.discount > 0 && <div className="flex justify-between text-emerald-700"><span>تخفیف {o.couponCode}</span><span>−{formatToman(o.discount)}</span></div>}
+            {o.walletUsed > 0 && <div className="flex justify-between text-emerald-700"><span>پرداخت از کیف پول</span><span>−{formatToman(o.walletUsed)}</span></div>}
             <div className="flex justify-between text-slate-600">
               <span>ارسال ({o.shippingMethod === "CARGO" ? "باربری" : o.shippingMethod === "PICKUP" ? "حضوری" : "پیک"})</span>
               <span>{o.shipping === 0 ? "رایگان" : formatToman(o.shipping)}</span>
@@ -258,6 +276,26 @@ export default function OrderDetailPage() {
           ) : null}
 
           {returnMsg && <div className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{returnMsg}</div>}
+
+          {/* تأیید تحویل مشتری — امانت‌داری وجه (باسلام) */}
+          {o.status === "DELIVERED" && (
+            <div className="card space-y-3 border-2 border-emerald-200 bg-emerald-50/40 p-5">
+              <div className="font-black text-emerald-900">کالا را دریافت کردید؟</div>
+              <p className="text-xs leading-6 text-emerald-800">
+                با تأیید شما، سفارش تکمیل و تسویه نهایی ثبت می‌شود (در حالت شبیه‌سازی فقط وضعیت ثبت می‌شود). اگر مشکل دارد، پیش از تأیید درخواست مرجوعی بدهید.
+              </p>
+              <button onClick={confirmDelivery} disabled={busy} className="btn-primary w-full bg-gradient-to-l from-emerald-600 to-emerald-500">
+                کالا را دریافت کردم و راضی هستم ✓
+              </button>
+              <button onClick={requestReturn} className="btn-outline w-full text-rose-600">مشکل دارد — درخواست مرجوعی</button>
+            </div>
+          )}
+          {o.customerConfirmedAt && (
+            <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
+              تأیید مشتری: {faDateTime(o.customerConfirmedAt)}
+            </div>
+          )}
+          {confirmMsg && <div className="rounded-xl bg-indigo-50 px-4 py-2 text-sm text-indigo-800">{confirmMsg}</div>}
         </aside>
       </div>
     </div>

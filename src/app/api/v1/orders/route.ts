@@ -10,6 +10,9 @@ import { logAudit } from "@/lib/audit";
 import { randomBytes } from "crypto";
 import { startGatewayPayment, resolveOrigin } from "@/lib/gateways/zarinpal";
 import { submitToPartner } from "@/lib/gateways/credit";
+import { walletBalance, addWalletTx } from "@/lib/wallet";
+import { awardLoyaltyForOrder } from "@/lib/loyalty";
+import { notifyUser } from "@/lib/notify";
 
 export const runtime = "nodejs";
 
@@ -21,6 +24,7 @@ type Body = {
   planId?: string;
   months?: number;
   downPaymentPercent?: number;
+  useWallet?: boolean;
   note?: string;
 };
 
@@ -52,7 +56,7 @@ export async function POST(req: Request) {
   if (payload.items.length === 0) return err("EMPTY_CART", "سبد خرید خالی است", 409);
 
   const items = payload.items.map((i) => ({ productId: i.productId, qty: i.qty }));
-  const quote = await buildQuote(items, { couponCode: body?.couponCode, shippingMethod: body?.shippingMethod });
+  const quote = await buildQuote(items, { couponCode: body?.couponCode, shippingMethod: body?.shippingMethod, userId: user.id });
   if (quote.items.length === 0) return err("BAD_CART", "اقلام سبد معتبر نیستند", 409);
   if (quote.issues.length > 0) {
     return err("QUOTE_ISSUES", "مغایرت در سبد؛ لطفاً اصلاح کنید", 409, quote.issues);
@@ -96,6 +100,14 @@ export async function POST(req: Request) {
     receiverPhone: addr.receiverPhone,
   });
 
+  // مصرف کیف پول (دیجی‌پی) — فقط سفارش نقدی؛ کسری با درگاه پرداخت می‌شود
+  let walletUsed = 0n;
+  if (method === "CASH" && body?.useWallet) {
+    const balance = await walletBalance(user.id);
+    walletUsed = balance > quote.total ? quote.total : balance;
+  }
+  const gatewayDue = quote.total - walletUsed;
+
   const order = await db.order.create({
     data: {
       code: nextOrderCode(count),
@@ -106,6 +118,7 @@ export async function POST(req: Request) {
       discount: quote.discount,
       shipping: quote.shipping,
       total: quote.total,
+      walletUsed,
       couponCode: quote.couponCode,
       addressSnapshot,
       city: addr.city.trim(),
@@ -157,31 +170,46 @@ export async function POST(req: Request) {
   let paymentUrl: string | null = null;
   let paymentError: string | null = null;
   if (method === "CASH") {
-    const intentToken = newIntentToken();
-    const payment = await db.payment.create({
-      data: {
-        orderId: order.id, provider: "ZARINPAL", method: "CASH", amount: quote.total,
-        status: "CREATED", intentToken,
-      },
-    });
-    try {
-      // ایجاد تراکنش در درگاه از طریق آداپتور (SIMULATION → درگاه داخلی | LIVE → StartPay زرین‌پال)
-      const origin = await resolveOrigin(req);
-      const started = await startGatewayPayment({
-        paymentId: payment.id,
-        intentToken,
-        amount: quote.total,
-        orderCode: order.code,
-        origin,
-        description: `پرداخت سفارش ${order.code} — فروشگاه LEVINO`,
-        mobile: user.phone,
-      });
-      paymentUrl = started.redirectUrl;
-    } catch (e) {
-      paymentError = (e as Error).message;
+    if (gatewayDue <= 0n) {
+      // پرداخت کامل با کیف پول — بدون نیاز به درگاه
+      await addWalletTx({ userId: user.id, amount: -walletUsed, type: "SPEND", refType: "ORDER", refId: order.id, note: `پرداخت کامل سفارش ${order.code} از کیف پول` });
       await db.orderStatusHistory.create({
-        data: { orderId: order.id, from: ORDER_STATUS.AWAITING_PAYMENT, to: ORDER_STATUS.AWAITING_PAYMENT, note: `خطا در ایجاد تراکنش درگاه: ${paymentError}` },
+        data: { orderId: order.id, from: ORDER_STATUS.AWAITING_PAYMENT, to: ORDER_STATUS.CONFIRMED, note: "پرداخت کامل با کیف پول انجام شد", userId: user.id },
       });
+      await db.order.update({ where: { id: order.id }, data: { status: ORDER_STATUS.CONFIRMED } });
+      await awardLoyaltyForOrder(order.id, user.id, quote.total);
+      await notifyUser(user.id, "ORDER", `سفارش ${order.code} تأیید شد`, "پرداخت با کیف پول کامل شد و سفارش برای آماده‌سازی ارجاع شد.", `/orders/${order.id}`);
+    } else {
+      if (walletUsed > 0n) {
+        await addWalletTx({ userId: user.id, amount: -walletUsed, type: "SPEND", refType: "ORDER", refId: order.id, note: `پرداخت بخشی از سفارش ${order.code} از کیف پول` });
+        await notifyUser(user.id, "WALLET", "مصرف کیف پول", `${walletUsed} ریال از موجودی کیف پول برای سفارش ${order.code} استفاده شد.`, `/orders/${order.id}`);
+      }
+      const intentToken = newIntentToken();
+      const payment = await db.payment.create({
+        data: {
+          orderId: order.id, provider: "ZARINPAL", method: "CASH", amount: gatewayDue,
+          status: "CREATED", intentToken,
+        },
+      });
+      try {
+        // ایجاد تراکنش در درگاه از طریق آداپتور (SIMULATION → درگاه داخلی | LIVE → StartPay زرین‌پال)
+        const origin = await resolveOrigin(req);
+        const started = await startGatewayPayment({
+          paymentId: payment.id,
+          intentToken,
+          amount: gatewayDue,
+          orderCode: order.code,
+          origin,
+          description: `پرداخت سفارش ${order.code} — فروشگاه LEVINO`,
+          mobile: user.phone,
+        });
+        paymentUrl = started.redirectUrl;
+      } catch (e) {
+        paymentError = (e as Error).message;
+        await db.orderStatusHistory.create({
+          data: { orderId: order.id, from: ORDER_STATUS.AWAITING_PAYMENT, to: ORDER_STATUS.AWAITING_PAYMENT, note: `خطا در ایجاد تراکنش درگاه: ${paymentError}` },
+        });
+      }
     }
   } else if (plan && installmentQuote) {
     const app = await db.creditApplication.create({
@@ -226,6 +254,7 @@ export async function POST(req: Request) {
     status: order.status,
     method,
     total: order.total,
+    walletUsed: order.walletUsed,
     paymentUrl,
     paymentError,
     creditApplication: method === "INSTALLMENT" ? { status: "SUBMITTED", provider: plan?.provider.name } : null,

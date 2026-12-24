@@ -25,6 +25,13 @@ model User {
   addresses     Address[]
   supplierLinks SupplierUser[]
   orders        Order[]
+  reviews       Review[]
+  reviewVotes   ReviewVote[]
+  priceAlerts   PriceAlert[]
+  notifications Notification[]
+  chatThread    ChatThread?
+  walletTxs     WalletTx[]
+  loyaltyTxs    LoyaltyTx[]
 }
 
 model Session {
@@ -215,6 +222,8 @@ model Product {
   priceHistory     PriceHistory[]
   inventory        InventoryBalance[]
   cartItems        CartItem[]
+  reviews          Review[]
+  priceAlerts      PriceAlert[]
 }
 
 model ProductAttribute {
@@ -358,6 +367,8 @@ model Coupon {
   usageLimit  Int?
   usedCount   Int       @default(0)
   active      Boolean   @default(true)
+  userId      String?   // در صورت مقدار، کد شخصی است و فقط برای همان کاربر معتبر است (امتیاز باشگاه مشتریان)
+  source      String    @default("ADMIN") // ADMIN | LOYALTY | CAMPAIGN
   createdAt   DateTime  @default(now())
 }
 
@@ -374,6 +385,7 @@ model Order {
   discount            BigInt                @default(0)
   shipping            BigInt                @default(0)
   total               BigInt
+  walletUsed          BigInt                @default(0) // بخشی از مبلغ که از کیف پول پرداخت شد (دیجی‌پی)
   currency            String                @default("IRR")
   couponCode          String?
   addressSnapshot     String // JSON
@@ -382,6 +394,7 @@ model Order {
   planId              String?
   providerCode        String?
   note                String?
+  customerConfirmedAt DateTime?             // تأیید تحویل توسط مشتری (امانت‌داری وجه — باسلام)
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   items               OrderItem[]
@@ -638,4 +651,133 @@ model Setting {
   id    String @id @default(cuid())
   key   String @unique
   value String
+}
+
+// ───────────────────── نظرات و امتیازدهی (دیجی‌کالا) ────────────────────
+
+model Review {
+  id              String       @id @default(cuid())
+  productId       String
+  product         Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quality         Int          // کیفیت ساخت ۱..۵
+  value           Int          // ارزش خرید ۱..۵
+  ease            Int          // سهولت استفاده ۱..۵
+  overall         Int          // میانگین گردشده
+  body            String
+  isVerifiedBuyer Boolean      @default(false) // خریدار واقعی (سفارش تحویل‌شده/تکمیل‌شده)
+  helpful         Int          @default(0)
+  notHelpful      Int          @default(0)
+  status          String       @default("PENDING") // PENDING | APPROVED | REJECTED
+  awardedPoints   Int          @default(0) // امتیاز باشگاه مشتریان پرداخت‌شده برای این نظر
+  createdAt       DateTime     @default(now())
+  approvedAt      DateTime?
+  votes           ReviewVote[]
+
+  @@unique([productId, userId])
+  @@index([productId, status])
+}
+
+model ReviewVote {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  helpful   Boolean
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, userId])
+}
+
+// ──────────────────── هشدار قیمت (زنگوله ترب) ────────────────────
+
+model PriceAlert {
+  id                String    @id @default(cuid())
+  productId         String
+  product           Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetPrice       BigInt?   // اگر null: اطلاع از هر کاهش قیمت
+  active            Boolean   @default(true)
+  lastNotifiedPrice BigInt?   // آخرین قیمتی که برای آن اطلاع داده شده — از اعلان تکراری جلوگیری می‌کند
+  createdAt         DateTime  @default(now())
+
+  @@unique([productId, userId])
+}
+
+// ──────────────────── اعلان‌ها (مرکز پیام) ────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    // ORDER | PRICE_DROP | STOCK_BACK | CHAT | LOYALTY | WALLET | REVIEW | SYSTEM
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+// ──────────────────── گفتگوی مشتری با فروشگاه (باسلام) ────────────────────
+
+model ChatThread {
+  id             String        @id @default(cuid())
+  userId         String        @unique
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         String        @default("OPEN") // OPEN | CLOSED
+  unreadForStaff Int           @default(0)
+  unreadForUser  Int           @default(0)
+  lastMessageAt  DateTime      @default(now())
+  messages       ChatMessage[]
+  createdAt      DateTime      @default(now())
+}
+
+model ChatMessage {
+  id         String     @id @default(cuid())
+  threadId   String
+  thread     ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderRole String     // CUSTOMER | STAFF
+  senderName String?
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([threadId, createdAt])
+}
+
+// ──────────────────── کیف پول الکترونیکی (دیجی‌پی) ────────────────────
+
+model WalletTx {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    BigInt   // مثبت: شارژ/برگشت — منفی: هزینه
+  type      String   // CHARGE | SPEND | REFUND | ADJUST
+  refType   String?  // ORDER | ADMIN | RETURN
+  refId     String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// ──────────────────── باشگاه مشتریان (دیجی‌کلاب) ────────────────────
+
+model LoyaltyTx {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  points    Int      // مثبت: کسب — منفی: مصرف
+  reason    String   // ORDER | REVIEW | REDEEM
+  refType   String?
+  refId     String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

@@ -3,6 +3,8 @@ import { ORDER_STATUS } from "@/lib/status";
 import { logAudit } from "@/lib/audit";
 import { getBigIntSetting } from "@/lib/config";
 import { verifyGatewayPayment } from "@/lib/gateways/zarinpal";
+import { awardLoyaltyForOrder } from "@/lib/loyalty";
+import { notifyUser } from "@/lib/notify";
 
 /**
  * هسته مشترک callback درگاه (بخش ۱۵ سند):
@@ -62,8 +64,9 @@ export async function handleCallbackShared(input: {
     return { outcome: { status: "UNKNOWN", message: "برای تعیین تکلیف، استعلام مجدد لازم است" } };
   }
 
-  // تطبیق مبلغ سمت سرور — پیش از Verify
-  if (payment.amount !== payment.order.total) {
+  // تطبیق مبلغ سمت سرور — پیش از Verify (در صورت مصرف کیف پول، مبلغ درگاه کمتر از کل سفارش است)
+  const expectedGateway = payment.order.total - (payment.order.walletUsed ?? 0n);
+  if (payment.amount !== expectedGateway) {
     await db.payment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
     await logAudit({
       action: "PAYMENT_AMOUNT_MISMATCH",
@@ -115,6 +118,15 @@ export async function handleCallbackShared(input: {
   });
 
   await logAudit({ action: "PAYMENT_VERIFIED", entity: "payment", entityId: payment.id, after: { refId } });
+  if (payment.order.userId) {
+    await awardLoyaltyForOrder(payment.orderId, payment.order.userId, payment.order.total);
+    await notifyUser(
+      payment.order.userId, "ORDER",
+      `سفارش ${payment.order.code} تأیید شد`,
+      `پرداخت با موفقیت انجام شد (شناسه: ${refId}) و سفارش برای آماده‌سازی ارجاع شد.`,
+      `/orders/${payment.order.id}`
+    );
+  }
   return {
     outcome: {
       status: "VERIFIED",

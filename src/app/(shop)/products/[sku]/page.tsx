@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { formatToman } from "@/lib/money";
-import { AddToCartBox, PriceHistorySection, ProductGallery } from "./detail-client";
-import { InstallmentSteps } from "@/components/ui";
+import { AddToCartBox, PriceHistorySection, ProductGallery, ReviewSection, PriceAlertButton } from "./detail-client";
+import { InstallmentSteps, ProductCard } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,20 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
 
   const attrValues = new Map(product.attributes.map((a) => [a.attribute.key, a.value]));
 
+  // کالاهای مشابه (ترب): همان دسته
+  const similar = await db.product.findMany({
+    where: { categoryId: product.categoryId, status: "PUBLISHED", id: { not: product.id } },
+    include: { brand: { select: { name: true } }, inventory: true },
+    orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
+    take: 4,
+  });
+
+  // میانگین امتیاز تأییدشده برای نمایش در بالای صفحه
+  const reviewAgg = await db.review.aggregate({
+    where: { productId: product.id, status: "APPROVED" },
+    _avg: { overall: true }, _count: true,
+  });
+
   return (
     <div className="space-y-8">
       {/* breadcrumb */}
@@ -92,6 +106,11 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
             <div className="text-sm font-bold text-indigo-500">{product.brand.name} {product.nameLatin ? <span className="text-slate-400">— {product.nameLatin}</span> : ""}</div>
             <h1 className="mt-1 text-2xl font-black leading-relaxed text-slate-900">{product.nameFa}</h1>
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              {reviewAgg._count > 0 && (
+                <a href="#reviews" className="badge bg-amber-50 text-amber-700 hover:bg-amber-100">
+                  ★ {reviewAgg._avg.overall ? new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 }).format(reviewAgg._avg.overall) : "۰"} از ۵ ({new Intl.NumberFormat("fa-IR").format(reviewAgg._count)} نظر)
+                </a>
+              )}
               <span className="badge bg-slate-100 text-slate-500">SKU: {product.sku}</span>
               {product.warrantyMonths && (
                 <span className="badge bg-emerald-50 text-emerald-700">
@@ -158,6 +177,7 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
             available={available}
             plans={plans}
           />
+          <PriceAlertButton productId={product.id} priceCash={Number(product.priceCash)} />
           {product.priceMarket && (
             <div className="card p-4 text-sm">
               <div className="text-xs font-bold text-slate-400">قیمت مرجع بازار</div>
@@ -185,6 +205,38 @@ export default async function ProductPage({ params }: { params: Promise<{ sku: s
       </section>
 
       <PriceHistorySection productId={product.id} />
+
+      {/* نظرات و امتیازدهی خریداران (دیجی‌کالا) */}
+      <section id="reviews">
+        <ReviewSection productId={product.id} />
+      </section>
+
+      {/* کالاهای مشابه (ترب) */}
+      {similar.length > 0 && (
+        <section>
+          <h2 className="mb-4 text-lg font-black text-slate-900">کالاهای مشابه در دسته {product.category.name}</h2>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {similar.map((p) => (
+              <ProductCard
+                key={p.id}
+                p={{
+                  id: p.id,
+                  sku: p.sku,
+                  nameFa: p.nameFa,
+                  shortDesc: p.shortDesc,
+                  priceCash: Number(p.priceCash),
+                  priceMarket: p.priceMarket ? Number(p.priceMarket) : null,
+                  mainImage: p.mainImage,
+                  warrantyMonths: p.warrantyMonths,
+                  isHeavy: p.isHeavy,
+                  available: p.inventory.reduce((a, b) => a + Math.max(0, b.qty - b.reserved), 0),
+                  brand: { name: p.brand.name },
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

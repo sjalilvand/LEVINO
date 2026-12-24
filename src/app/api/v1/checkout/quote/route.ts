@@ -3,12 +3,14 @@ import { ok, err, readJson } from "@/lib/api";
 import { getOrCreateCart, cartPayload } from "@/lib/cart";
 import { buildQuote } from "@/lib/pricing";
 import { calcInstallment, planAllowsAmount } from "@/lib/installment";
+import { getSessionUser } from "@/lib/session";
+import { walletBalance } from "@/lib/wallet";
 
 export const runtime = "nodejs";
 
 /**
  * POST /api/v1/checkout/quote — پیش‌فاکتور (بخش ۱۲ و ۲۰ سند)
- * کنترل قیمت و موجودی پیش از نهایی‌سازی سفارش + پیش‌نمایش اقساط
+ * کنترل قیمت و موجودی پیش از نهایی‌سازی سفارش + پیش‌نمایش اقساط + پیش‌نمایش کیف پول
  */
 export async function POST(req: Request) {
   const body = await readJson<{
@@ -18,8 +20,10 @@ export async function POST(req: Request) {
     planId?: string;
     months?: number;
     downPaymentPercent?: number;
+    useWallet?: boolean;
   }>(req);
 
+  const user = await getSessionUser();
   let items = body?.items;
   if (!items || items.length === 0) {
     const { cart } = await getOrCreateCart(req);
@@ -28,7 +32,15 @@ export async function POST(req: Request) {
     if (items.length === 0) return ok({ empty: true, items: [], subtotal: 0, discount: 0, shipping: 0, total: 0 });
   }
 
-  const quote = await buildQuote(items, { couponCode: body?.couponCode, shippingMethod: body?.shippingMethod });
+  const quote = await buildQuote(items, { couponCode: body?.couponCode, shippingMethod: body?.shippingMethod, userId: user?.id ?? null });
+
+  // پیش‌نمایش مصرف کیف پول (فقط نقدی — دیجی‌پی)
+  let walletUsed = 0n;
+  let walletBalanceNow = 0n;
+  if (body?.useWallet && user && quote.total > 0n) {
+    walletBalanceNow = await walletBalance(user.id);
+    walletUsed = walletBalanceNow > quote.total ? quote.total : walletBalanceNow;
+  }
 
   // پیش‌نمایش اقساط در صورت انتخاب طرح
   let installment = null;
@@ -49,5 +61,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return ok({ ...quote, installment });
+  return ok({ ...quote, installment, walletUsed, walletBalance: walletBalanceNow, payable: quote.total - walletUsed });
 }

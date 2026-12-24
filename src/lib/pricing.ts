@@ -27,12 +27,14 @@ export type QuoteResult = {
   issues: string[]; // هشدار موجودی/قیمت برای کنترل پیش از نهایی‌سازی
 };
 
-/** اعتبارسنجی کد تخفیف (بخش ۱۲ سند) */
-export async function evalCoupon(code: string | undefined | null, subtotal: bigint) {
+/** اعتبارسنجی کد تخفیف (بخش ۱۲ سند) — کدهای شخصی (امتیاز باشگاه مشتریان) فقط برای صاحبش معتبر است */
+export async function evalCoupon(code: string | undefined | null, subtotal: bigint, userId?: string | null) {
   if (!code) return { discount: 0n, couponCode: undefined, couponError: undefined };
   const c = await db.coupon.findUnique({ where: { code: code.trim().toUpperCase() } });
   const now = new Date();
   if (!c || !c.active) return { discount: 0n, couponCode: code, couponError: "کد تخفیف معتبر نیست" };
+  if (c.userId && !userId) return { discount: 0n, couponCode: code, couponError: "این کد تخفیف شخصی است؛ برای استفاده وارد حساب صاحب کد شوید" };
+  if (c.userId && c.userId !== userId) return { discount: 0n, couponCode: code, couponError: "این کد تخفیف شخصی است و متعلق به شما نیست" };
   if (c.startsAt > now) return { discount: 0n, couponCode: code, couponError: "کد تخفیف هنوز فعال نشده است" };
   if (c.expiresAt && c.expiresAt < now) return { discount: 0n, couponCode: code, couponError: "کد تخفیف منقضی شده است" };
   if (c.usageLimit !== null && c.usedCount >= c.usageLimit)
@@ -51,7 +53,7 @@ export async function evalCoupon(code: string | undefined | null, subtotal: bigi
  */
 export async function buildQuote(
   items: QuoteItemInput[],
-  opts: { couponCode?: string; shippingMethod?: ShippingMethod } = {}
+  opts: { couponCode?: string; shippingMethod?: ShippingMethod; userId?: string | null } = {}
 ): Promise<QuoteResult> {
   const issues: string[] = [];
   const ids = [...new Set(items.map((i) => i.productId))];
@@ -81,7 +83,7 @@ export async function buildQuote(
   }
 
   const subtotal = lines.reduce((a, b) => a + b.lineTotal, 0n);
-  const coupon = await evalCoupon(opts.couponCode, subtotal);
+  const coupon = await evalCoupon(opts.couponCode, subtotal, opts.userId);
   const heavyCount = lines.filter((l) => l.isHeavy).reduce((a, b) => a + b.qty, 0);
 
   let shippingMethod: ShippingMethod = opts.shippingMethod ?? (heavyCount > 0 ? "CARGO" : "NORMAL");

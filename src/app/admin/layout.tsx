@@ -16,6 +16,8 @@ const NAV = [
   ["/admin/suppliers", "تأمین‌کنندگان"],
   ["/admin/returns", "مرجوعی‌ها"],
   ["/admin/coupons", "کد تخفیف"],
+  ["/admin/reviews", "نظرات مشتریان"],
+  ["/admin/chat", "گفتگو با مشتریان"],
   ["/admin/reports", "گزارش‌ها و تسویه"],
   ["/admin/external-sources", "منابع بیرونی"],
   ["/admin/audit", "ممیزی"],

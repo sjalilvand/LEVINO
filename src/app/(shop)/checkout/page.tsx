@@ -14,6 +14,7 @@ type Quote = {
   items: { nameFa: string; qty: number; lineTotal: number }[];
   subtotal: number; discount: number; shipping: number; total: number;
   couponCode?: string; couponError?: string; shippingMethod: string;
+  walletUsed?: number; walletBalance?: number; payable?: number;
   installment?: { downPayment: number; financed: number; monthly: number; lastMonthly: number; totalPayable: number; months: number } | null;
 };
 type Provider = {
@@ -35,6 +36,8 @@ export default function CheckoutPage() {
   const [planId, setPlanId] = useState<string | null>(null);
   const [months, setMonths] = useState(12);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [useWallet, setUseWallet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +48,10 @@ export default function CheckoutPage() {
       .then((d) => {
         setUser(d.user);
         if (!d.user) router.replace("/login?next=/checkout");
+        else {
+          // موجودی کیف پول (دیجی‌پی)
+          api<{ balance: number }>("/api/v1/me/wallet").then((w) => setWalletBalance(w.balance)).catch(() => setWalletBalance(0));
+        }
       })
       .catch(() => {});
   }, [router]);
@@ -75,9 +82,10 @@ export default function CheckoutPage() {
       body: {
         couponCode: coupon || undefined, shippingMethod,
         ...(method === "INSTALLMENT" && planId ? { planId, months } : {}),
+        ...(method === "CASH" && useWallet ? { useWallet: true } : {}),
       },
     }).then(setQuote).catch((e) => setError((e as Error).message));
-  }, [cart, coupon, method, planId, months]);
+  }, [cart, coupon, method, planId, months, useWallet]);
 
   const plans = useMemo(() => providers.flatMap((p) => p.plans.map((pl) => ({ ...pl, providerName: p.name, providerCode: p.code }))), [providers]);
 
@@ -92,6 +100,7 @@ export default function CheckoutPage() {
           couponCode: coupon || undefined,
           method,
           ...(method === "INSTALLMENT" ? { planId, months } : {}),
+          ...(method === "CASH" && useWallet ? { useWallet: true } : {}),
         },
       });
       if (d.paymentUrl) router.push(d.paymentUrl);
@@ -240,10 +249,27 @@ export default function CheckoutPage() {
                 <span>{quote.shipping === 0 ? "رایگان" : formatToman(quote.shipping)}</span>
               </div>
               <hr />
-              <div className="flex justify-between text-lg font-black text-slate-900">
-                <span>مبلغ نهایی</span>
-                <span>{formatToman(quote.total)}</span>
-              </div>
+              {method === "CASH" && (walletBalance ?? 0) > 0 && (
+                <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3">
+                  <span className="text-xs font-bold text-emerald-800">
+                    استفاده از کیف پول — موجودی {formatToman(walletBalance)}
+                  </span>
+                  <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} className="h-5 w-5 accent-emerald-600" />
+                </label>
+              )}
+              {method === "CASH" && useWallet && quote.walletUsed != null && (
+                <div className="space-y-2 fade-up">
+                  <div className="flex justify-between font-bold text-emerald-700"><span>پرداخت از کیف پول</span><span>−{formatToman(quote.walletUsed)}</span></div>
+                  <div className="flex justify-between font-black text-slate-900"><span>باقی‌مانده برای درگاه</span><span>{formatToman(quote.payable ?? quote.total)}</span></div>
+                  {(quote.payable ?? 1) === 0 && <div className="rounded-xl bg-emerald-100 px-3 py-2 text-xs font-bold text-emerald-800">پرداخت کامل با کیف پول — بدون انتقال به درگاه</div>}
+                </div>
+              )}
+              {!(method === "CASH" && useWallet && quote.walletUsed != null) && (
+                <div className="flex justify-between text-lg font-black text-slate-900">
+                  <span>مبلغ نهایی</span>
+                  <span>{formatToman(quote.total)}</span>
+                </div>
+              )}
               {quote.installment && (
                 <div className="fade-up rounded-2xl bg-violet-50 p-4 text-sm text-violet-800">
                   <div className="mb-2 text-xs font-black text-violet-900">برآورد اقساط شما</div>

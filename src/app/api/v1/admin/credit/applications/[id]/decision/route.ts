@@ -3,6 +3,8 @@ import { ok, err, readJson, ERR_NOT_FOUND } from "@/lib/api";
 import { requireStaff, GUARD_FORBIDDEN } from "@/lib/guard";
 import { logAudit } from "@/lib/audit";
 import { confirmPurchaseAtPartner, cancelAtPartner, applyPurchaseConfirmation, applyRejection } from "@/lib/gateways/credit";
+import { awardLoyaltyForOrder } from "@/lib/loyalty";
+import { notifyUser } from "@/lib/notify";
 import { randomBytes } from "crypto";
 
 export const runtime = "nodejs";
@@ -97,6 +99,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   );
 
   await logAudit({ action: "CREDIT_APPROVE", entity: "credit_application", entityId: id, after: { externalRef, months: app.months } });
+
+  // امتیاز باشگاه مشتریان برای خرید اقساطی موفق + اعلان
+  if (app.userId) {
+    await awardLoyaltyForOrder(app.orderId, app.userId, app.order.total);
+    await notifyUser(app.userId, "ORDER", `سفارش ${app.order.code} تأیید شد`, "خرید اقساطی نزد شریک تأیید شد؛ جدول اقساط صادر شد و آماده‌سازی آغاز می‌شود.", `/orders/${app.orderId}`);
+  }
 
   return ok({ status: "PURCHASE_CONFIRMED", externalRef, scheduleCount, orderStatus: "CONFIRMED" });
 }

@@ -17,6 +17,10 @@ const ROLE_LABELS: Record<string, string> = {
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [chargeTarget, setChargeTarget] = useState<UserRow | null>(null);
+  const [chargeAmount, setChargeAmount] = useState("");
+  const [chargeNote, setChargeNote] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     const d = await api<{ users: UserRow[] }>("/api/v1/admin/users");
@@ -31,6 +35,23 @@ export default function AdminUsersPage() {
       setMsg("به‌روزرسانی شد");
       await load();
     } catch (e) { setMsg((e as Error).message); }
+  }
+
+  async function chargeWallet() {
+    if (!chargeTarget || !chargeAmount.trim()) return;
+    setBusy(true);
+    try {
+      await api(`/api/v1/admin/users/${chargeTarget.id}/wallet`, {
+        body: { amountToman: chargeAmount, note: chargeNote || undefined },
+      });
+      setMsg(`کیف پول ${chargeTarget.name ?? chargeTarget.phone} با مبلغ ${chargeAmount} تومان به‌روزرسانی شد`);
+      setChargeTarget(null);
+      setChargeAmount("");
+      setChargeNote("");
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    setBusy(false);
   }
 
   return (
@@ -63,9 +84,12 @@ export default function AdminUsersPage() {
                   </span>
                 </td>
                 <td className="td">
-                  <button onClick={() => update(u.id, { isActive: !u.isActive })} className="btn-outline btn-sm">
-                    {u.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}
-                  </button>
+                  <div className="flex flex-wrap gap-1">
+                    <button onClick={() => setChargeTarget(u)} className="btn-outline btn-sm">کیف پول</button>
+                    <button onClick={() => update(u.id, { isActive: !u.isActive })} className="btn-outline btn-sm">
+                      {u.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -75,6 +99,29 @@ export default function AdminUsersPage() {
       <p className="text-xs text-slate-400">
         الزام سند: کاربر هر کارخانه فقط اطلاعات همان کارخانه را می‌بیند؛ تغییر حساب تسویه و تأیید مرجوعی مالی مجوز جداگانه دارد.
       </p>
+
+      {/* مودال شارژ کیف پول (دیجی‌پی) */}
+      {chargeTarget && (
+        <div className="fixed inset-0 z-[70] grid place-items-center p-4">
+          <div className="absolute inset-0 bg-slate-950/50" onClick={() => setChargeTarget(null)} />
+          <div className="card relative w-full max-w-md space-y-4 p-6">
+            <h2 className="font-black text-slate-800">شارژ کیف پول — {chargeTarget.name ?? chargeTarget.phone}</h2>
+            <div>
+              <label className="label">مبلغ به تومان (منفی = کسر)</label>
+              <input className="input" dir="ltr" placeholder="مثلاً 500000 یا -200000" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} />
+            </div>
+            <div>
+              <label className="label">یادداشت (اختیاری)</label>
+              <input className="input" placeholder="دلیل شارژ/اصلاح" value={chargeNote} onChange={(e) => setChargeNote(e.target.value)} />
+            </div>
+            <p className="text-[11px] text-slate-400">کاربر با اعلان از شارژ مطلع می‌شود و در تسویه‌حساب نقدی می‌تواند موجودی را مصرف کند.</p>
+            <div className="flex gap-2">
+              <button onClick={chargeWallet} disabled={busy || !chargeAmount.trim()} className="btn-primary flex-1 disabled:opacity-40">ثبت</button>
+              <button onClick={() => setChargeTarget(null)} className="btn-outline">انصراف</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,9 +1,12 @@
 import { db } from "@/lib/db";
 import { ok, err, readJson, ERR_NOT_FOUND } from "@/lib/api";
 import { requireStaff, GUARD_FORBIDDEN } from "@/lib/guard";
-import { ORDER_TRANSITIONS, ORDER_STATUS } from "@/lib/status";
+import { ORDER_TRANSITIONS, ORDER_STATUS, ORDER_STATUS_LABEL } from "@/lib/status";
 import { releaseStock, deductStock } from "@/lib/stock";
 import { logAudit } from "@/lib/audit";
+import { addWalletTx } from "@/lib/wallet";
+import { notifyUser } from "@/lib/notify";
+import { formatToman } from "@/lib/money";
 
 export const runtime = "nodejs";
 
@@ -72,6 +75,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // بازگرداندن مصرف کوپن
     if (order.couponCode) {
       await db.coupon.updateMany({ where: { code: order.couponCode }, data: { usedCount: { decrement: 1 } } });
+    }
+    // برگشت مبلغ مصرف‌شده از کیف پول (دیجی‌پی)
+    if (order.walletUsed > 0n && order.userId) {
+      await addWalletTx({
+        userId: order.userId, amount: order.walletUsed, type: "REFUND",
+        refType: "ORDER", refId: order.id, note: `برگشت مبلغ کیف پول سفارش ${order.code} (${ORDER_STATUS_LABEL[to]})`,
+      });
+      await notifyUser(order.userId, "WALLET", "برگشت وجه به کیف پول", `${formatToman(order.walletUsed)} به کیف پول شما برگشت داده شد.`, "/account/wallet");
+    }
+  }
+
+  // اعلان وضعیت به مشتری
+  if (order.userId) {
+    if (to === ORDER_STATUS.SHIPPED && body?.trackingCode) {
+      await notifyUser(order.userId, "ORDER", `سفارش ${order.code} ارسال شد`, `کد رهگیری: ${body.trackingCode}`, `/orders/${order.id}`);
+    } else if (to === ORDER_STATUS.DELIVERED) {
+      await notifyUser(order.userId, "ORDER", `سفارش ${order.code} تحویل شد`, "لطفاً پس از بررسی، تحویل را تأیید کنید تا سفارش تکمیل شود (امانت‌داری وجه).", `/orders/${order.id}`);
+    } else if (to === ORDER_STATUS.CANCELLED || to === ORDER_STATUS.EXPIRED) {
+      await notifyUser(order.userId, "ORDER", `سفارش ${order.code} ${ORDER_STATUS_LABEL[to]} شد`, body?.note ?? "در صورت پرداخت، مبلغ به کیف پول شما برگشت داده می‌شود.", `/orders/${order.id}`);
     }
   }
 

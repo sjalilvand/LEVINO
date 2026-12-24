@@ -3,6 +3,7 @@ import { ok, err, readJson, ERR_NOT_FOUND } from "@/lib/api";
 import { requireStaff, GUARD_FORBIDDEN } from "@/lib/guard";
 import { parseTomanToIrr } from "@/lib/money";
 import { logAudit } from "@/lib/audit";
+import { checkPriceAlerts, checkStockBack } from "@/lib/price-alerts";
 
 export const runtime = "nodejs";
 
@@ -81,6 +82,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     await db.priceHistory.create({
       data: { productId: id, source: "INTERNAL", priceType: "CASH", amount: priceCash },
     });
+    // زنگوله قیمت (ترب): اطلاع کاهش قیمت به مشترکین هشدار
+    await checkPriceAlerts(id, before.priceCash, priceCash);
+  }
+
+  // موجود شدن دوباره کالا: اطلاع به مشترکین هشدار موجودی
+  if (status && status === "PUBLISHED" && before.status === "OUT_OF_STOCK") {
+    await checkStockBack(id);
   }
 
   if (body.images) {

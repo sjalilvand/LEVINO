@@ -77,6 +77,7 @@ cd C:\levino-src\deploy\windows
 | شروع با اسکریپت | `C:\levino-src\deploy\windows\start-levino.ps1` |
 | توقف با اسکریپت | `C:\levino-src\deploy\windows\stop-levino.ps1` |
 | به‌روزرسانی کد و Build مجدد | `C:\levino-src\deploy\windows\update-levino.ps1` |
+| محتوای نمونه idempotent (کد تخفیف WELCOME10 + نظرات نمونه) | `cd C:\levino\current && npm run db:demo` |
 | مشاهده زنده لاگ | `Get-Content C:\levino\logs\LevinoService.out.log -Tail 100 -Wait` |
 | حذف کامل استقرار (دیتابیس می‌ماند) | `C:\levino-src\deploy\windows\uninstall-levino.ps1` |
 

@@ -13,6 +13,11 @@ type Summary = {
   pendingReturns: number;
 };
 
+type Overview = {
+  pendingReviews: number; unreadChatThreads: number; activePriceAlerts: number;
+  openReturns: number; walletTotal: number; loyaltyIssued: number;
+};
+
 const CREDIT_FA: Record<string, string> = {
   SUBMITTED: "ارسال به شریک", UNDER_REVIEW: "در بررسی", ACTION_REQUIRED: "اقدام مشتری",
   APPROVED: "تأیید‌شده", REJECTED: "رد‌شده", PURCHASE_CONFIRMED: "خرید تأیید شد",
@@ -21,9 +26,11 @@ const CREDIT_FA: Record<string, string> = {
 
 export default function AdminDashboard() {
   const [s, setS] = useState<Summary | null>(null);
+  const [ov, setOv] = useState<Overview | null>(null);
 
   useEffect(() => {
     api<Summary>("/api/v1/admin/reports/summary").then(setS).catch(() => {});
+    api<Overview>("/api/v1/admin/overview").then(setOv).catch(() => {});
   }, []);
 
   const statCards = [
@@ -44,6 +51,26 @@ export default function AdminDashboard() {
             <div className="mt-2 text-lg font-black">{c.value}</div>
           </div>
         ))}
+      </div>
+
+      {/* نمای قابلیت‌های تعاملی مشتری (الهام دیجی‌کالا/ترب/باسلام) */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Link href="/admin/reviews" className="card card-hover flex items-center justify-between p-4">
+          <div><div className="text-xs font-bold text-slate-400">نظرات در انتظار تعدیل</div><div className="mt-1 text-lg font-black text-amber-600">{ov ? faNum(ov.pendingReviews) : "…"}</div></div>
+          <span className="text-2xl">⭐</span>
+        </Link>
+        <Link href="/admin/chat" className="card card-hover flex items-center justify-between p-4">
+          <div><div className="text-xs font-bold text-slate-400">پیام پاسخ‌داده‌نشده مشتریان</div><div className="mt-1 text-lg font-black text-violet-600">{ov ? faNum(ov.unreadChatThreads) : "…"}</div></div>
+          <span className="text-2xl">💬</span>
+        </Link>
+        <div className="card flex items-center justify-between p-4">
+          <div><div className="text-xs font-bold text-slate-400">هشدار قیمت فعال (زنگوله)</div><div className="mt-1 text-lg font-black text-indigo-600">{ov ? faNum(ov.activePriceAlerts) : "…"}</div></div>
+          <span className="text-2xl">🔔</span>
+        </div>
+        <div className="card flex items-center justify-between p-4">
+          <div><div className="text-xs font-bold text-slate-400">مجموع موجودی کیف پول‌ها</div><div className="mt-1 text-lg font-black text-emerald-600">{ov ? formatToman(ov.walletTotal) : "…"}</div></div>
+          <span className="text-2xl">👛</span>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

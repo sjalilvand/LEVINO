@@ -26,6 +26,10 @@ const ICONS = {
   user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   phone: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13 1 .36 1.96.7 2.9a2 2 0 0 1-.45 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.45c.94.34 1.9.57 2.9.7a2 2 0 0 1 1.7 2.05z",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z",
+  bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
+  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  wallet: "M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z",
+  gift: "M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z",
 };
 
 // ─── QR کد ─────────────────────────────────────────────────
@@ -86,6 +90,46 @@ function QrFloating() {
       </button>
       <QrModal open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+// ─── زنگ اعلان‌ها ──────────────────────────────────────────
+function NotificationBell() {
+  const [unread, setUnread] = useState(0);
+  const [user, setUser] = useState<SessionUser>(null);
+
+  useEffect(() => {
+    let alive = true;
+    async function poll() {
+      try {
+        const me = await fetch("/api/v1/auth/me").then((r) => r.json());
+        if (!alive) return;
+        setUser(me?.data?.user ?? null);
+        if (me?.data?.user) {
+          const n = await fetch("/api/v1/me/notifications?limit=1").then((r) => r.json());
+          if (alive) setUnread(n?.data?.unread ?? 0);
+        } else setUnread(0);
+      } catch { /* بیت‌صدا */ }
+    }
+    poll();
+    const t = setInterval(poll, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  if (!user) return null;
+  return (
+    <Link
+      href="/account/notifications"
+      className="relative grid h-11 w-11 place-items-center rounded-2xl border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600"
+      title="اعلان‌ها"
+    >
+      <Icon d={ICONS.bell} />
+      {unread > 0 && (
+        <span className="absolute -top-1.5 -left-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow">
+          {new Intl.NumberFormat("fa-IR").format(unread)}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -179,6 +223,18 @@ export function Header() {
             {/* اکشن‌ها */}
             <nav className="mr-auto flex items-center gap-2">
               {!isAdminArea && (
+                <>
+                  <NotificationBell />
+                  <Link
+                    href="/account/chat"
+                    className="hidden h-11 w-11 place-items-center rounded-2xl border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600 sm:grid"
+                    title="گفتگو با پشتیبانی"
+                  >
+                    <Icon d={ICONS.chat} />
+                  </Link>
+                </>
+              )}
+              {!isAdminArea && (
                 <Link href="/cart" className="relative grid h-11 w-11 place-items-center rounded-2xl border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600">
                   <Icon d={ICONS.cart} />
                   {cartBadge}
@@ -267,6 +323,15 @@ export function Header() {
                   {c.name}
                 </Link>
               ))}
+            </div>
+
+            <div className="mb-2 text-xs font-black text-slate-400">حساب کاربری</div>
+            <div className="mb-5 space-y-1">
+              <Link href="/account/notifications" className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">اعلان‌ها و پیام‌ها</Link>
+              <Link href="/account/chat" className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">گفتگو با پشتیبانی</Link>
+              <Link href="/account/wallet" className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">کیف پول من</Link>
+              <Link href="/account/loyalty" className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">باشگاه مشتریان (امتیازها)</Link>
+              <Link href="/orders" className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700">سفارش‌های من</Link>
             </div>
 
             <div className="mb-2 text-xs font-black text-slate-400">خدمات</div>
@@ -385,7 +450,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-white/5 py-4 text-center text-xs text-slate-500">
-        LEVINO — سامانه فروشگاه هوشمند لوازم خانگی | نسخه ۱.۱ — پیاده‌سازی بر اساس سند جامع طراحی (نسخه ۱.۰)
+        LEVINO — سامانه فروشگاه هوشمند لوازم خانگی | نسخه ۱.۲ — با قابلیت‌های الهام‌گرفته از دیجی‌کالا، ترب و باسلام
       </div>
     </footer>
   );
